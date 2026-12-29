@@ -1,0 +1,46 @@
+package com.nafsblocker.permissions
+
+import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Process
+import android.provider.Settings
+import com.nafsblocker.service.AdminReceiver
+import com.nafsblocker.service.BlockerAccessibilityService
+
+enum class AppPermission(val title: String) {
+    ACCESSIBILITY("Accessibility Service"),
+    OVERLAY("Display over other apps"),
+    DEVICE_ADMIN("Device admin"),
+    USAGE("Usage access");
+
+    fun isGranted(c: Context): Boolean = when (this) {
+        ACCESSIBILITY -> Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            .orEmpty().split(':').any {
+                ComponentName.unflattenFromString(it) == ComponentName(c, BlockerAccessibilityService::class.java)
+            }
+        OVERLAY -> Settings.canDrawOverlays(c)
+        DEVICE_ADMIN -> c.getSystemService(DevicePolicyManager::class.java)
+            .isAdminActive(ComponentName(c, AdminReceiver::class.java))
+        USAGE -> {
+            val ops = c.getSystemService(AppOpsManager::class.java)
+            val mode = if (Build.VERSION.SDK_INT >= 29)
+                ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), c.packageName)
+            else @Suppress("DEPRECATION")
+                ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), c.packageName)
+            mode == AppOpsManager.MODE_ALLOWED
+        }
+    }
+
+    fun intent(c: Context): Intent = when (this) {
+        ACCESSIBILITY -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${c.packageName}"))
+        DEVICE_ADMIN -> Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(c, AdminReceiver::class.java))
+        USAGE -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+    }
+}
