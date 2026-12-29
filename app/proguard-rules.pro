@@ -1,0 +1,7 @@
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao class * { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep class com.nafsblocker.service.BlockerAccessibilityService { *; }
+-keep class com.nafsblocker.service.NafsDeviceAdminReceiver { *; }
+-keep class com.nafsblocker.service.BlockOverlayService { *; }
+-keep class com.nafsblocker.service.BootReceiver { *; }

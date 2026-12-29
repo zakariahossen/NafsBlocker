@@ -1,0 +1,35 @@
+package com.nafsblocker.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nafsblocker.data.Feature
+import com.nafsblocker.data.TimeDelayManager
+
+@Composable
+fun TimeDelayScreen(vm: MainViewModel) {
+    val requests by vm.requests.collectAsStateWithLifecycle()
+    val items by vm.allItems.collectAsStateWithLifecycle()
+    val now by rememberNow()
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Pending requests", style = MaterialTheme.typography.headlineSmall) }
+        if (requests.isEmpty()) item { Text("No pending requests. Your protections stay as they are.") }
+        items(requests, key = { it.featureKey }) { r ->
+            val title = Feature.entries.find { it.key == r.featureKey }?.let { "Turn off ${it.title}" }
+                ?: "Delete " + (items.find { TimeDelayManager.DELETE_PREFIX + it.id == r.featureKey }?.value ?: "rule")
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(title)
+                    Text(clock(r.unlocksAt - now), style = MaterialTheme.typography.displaySmall)
+                    if (TimeDelayManager.isUnlocked(r)) Button(onClick = { vm.confirm(r.featureKey) }) { Text("Confirm Action") }
+                    TextButton(onClick = { vm.cancel(r.featureKey) }) { Text("Cancel Request") }
+                }
+            }
+        }
+    }
+}
