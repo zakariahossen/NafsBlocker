@@ -27,7 +27,6 @@ enum class AppPermission(val title: String) {
         OVERLAY -> Settings.canDrawOverlays(c)
         DEVICE_ADMIN -> c.getSystemService(DevicePolicyManager::class.java)
             .isAdminActive(ComponentName(c, NafsDeviceAdminReceiver::class.java))
-            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stops Nafs Blocker from being uninstalled while protection is on.")
         BATTERY -> PermissionsHelper.isIgnoringBatteryOptimizations(c)
         USAGE -> {
             val ops = c.getSystemService(AppOpsManager::class.java)
@@ -44,6 +43,7 @@ enum class AppPermission(val title: String) {
         OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${c.packageName}"))
         DEVICE_ADMIN -> Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
             .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(c, NafsDeviceAdminReceiver::class.java))
+            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stops Nafs Blocker from being uninstalled while protection is on.")
         BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${c.packageName}"))
         USAGE -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
     }
