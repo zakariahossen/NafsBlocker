@@ -51,7 +51,7 @@ object AdultFilter {
         "dirty story", "adult story", "adult fiction",
         // Bengali চটি গল্প terms
         "choti golpo", "choti golpo", "bangla choti", "banglachoti", "চটি গল্প",
-        "চটিগল্প", "চোদা", "চোদার", "পানু", "কাহিনী", "গল্প",
+        "চটিগল্প", "চোদা", "চোদার", "পানু",
         "ma chele", "bhabhi", "boudi", "mami choti", "didi choti",
         // Hindi / Desi terms
         "desi kahani", "hindi kahani", "sex kahani", "chudai", "bhabhi chudai",
