@@ -1,0 +1,57 @@
+package com.nafsblocker.ui
+
+import android.content.Context
+import android.os.Build
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.nafsblocker.permissions.PermissionsHelper
+
+fun isSideloaded(context: Context): Boolean = try {
+    val pm = context.packageManager
+    val installer = if (Build.VERSION.SDK_INT >= 30)
+        pm.getInstallSourceInfo(context.packageName).installingPackageName
+    else @Suppress("DEPRECATION") pm.getInstallerPackageName(context.packageName)
+    installer != "com.android.vending"
+} catch (e: Exception) {
+    true
+}
+
+@Composable
+fun RestrictedSettingsCard(accessibilityGranted: Boolean) {
+    val context = LocalContext.current
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || accessibilityGranted || !isSideloaded(context)) return
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Accessibility toggle greyed out? Go to App Info -> three dots -> Allow restricted settings, then come back and enable Accessibility.")
+            Button(onClick = { PermissionsHelper.openAppInfo(context) }) { Text("Open App Info") }
+        }
+    }
+}
+
+@Composable
+fun DeviceSurvivalCard() {
+    val context = LocalContext.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val steps = when (Build.MANUFACTURER.lowercase()) {
+        "xiaomi", "redmi", "poco" -> "1. App info: turn on Autostart.\n2. Battery saver: choose No restrictions.\n3. Open Recents, long-press Nafs Blocker and tap the lock."
+        "samsung" -> "1. App info > Battery: choose Unrestricted.\n2. Battery settings > Background usage limits: remove Nafs Blocker from Sleeping apps and Deep sleeping apps."
+        "oneplus", "oppo", "realme" -> "1. App info > Battery: choose Don't optimize, or allow background activity.\n2. Open Recents, open the app's menu and tap Lock."
+        else -> "Set the app's battery use to Unrestricted."
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            TextButton(onClick = { open = !open }) { Text("Device Survival Setup " + if (open) "▲" else "▼") }
+            if (open) {
+                Text(steps)
+                Text("Menu names vary by software version. If Uninstall protection is on, App info stays locked.",
+                    style = MaterialTheme.typography.bodySmall)
+                Button(onClick = { PermissionsHelper.openAppInfo(context) }) { Text("Open App Info") }
+            }
+        }
+    }
+}
