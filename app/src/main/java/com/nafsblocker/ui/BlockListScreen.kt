@@ -1,5 +1,9 @@
 package com.nafsblocker.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.nafsblocker.ui.theme.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,13 +37,14 @@ fun BlockListScreen(vm: MainViewModel) {
 
     Box(Modifier.fillMaxSize()) {
         Column {
-            TabRow(selectedTabIndex = tab) {
+            TabRow(selectedTabIndex = tab, containerColor = Color.White,
+                modifier = Modifier.padding(16.dp).clip(RoundedCornerShape(16.dp))) {
                 titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
             }
             if (items.isEmpty()) Text("Nothing here yet. Tap + to add one.", Modifier.padding(24.dp))
-            LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+            LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp)) {
                 items(items, key = { it.id }) { item ->
-                    ListItem(
+                    PillItem(
                         headlineContent = { Text(names[item.value] ?: item.value) },
                         supportingContent = if (item.value in names) { { Text(item.value) } } else null,
                         trailingContent = {

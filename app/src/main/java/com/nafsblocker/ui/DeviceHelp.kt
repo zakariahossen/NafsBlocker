@@ -25,8 +25,8 @@ fun isSideloaded(context: Context): Boolean = try {
 fun RestrictedSettingsCard(accessibilityGranted: Boolean) {
     val context = LocalContext.current
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || accessibilityGranted || !isSideloaded(context)) return
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text("Accessibility toggle greyed out? Go to App Info -> three dots -> Allow restricted settings, then come back and enable Accessibility.")
             Button(onClick = { PermissionsHelper.openAppInfo(context) }) { Text("Open App Info") }
         }
@@ -43,8 +43,8 @@ fun DeviceSurvivalCard() {
         "oneplus", "oppo", "realme" -> "1. App info > Battery: choose Don't optimize, or allow background activity.\n2. Open Recents, open the app's menu and tap Lock."
         else -> "Set the app's battery use to Unrestricted."
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(8.dp)) {
             TextButton(onClick = { open = !open }) { Text("Device Survival Setup " + if (open) "▲" else "▼") }
             if (open) {
                 Text(steps)

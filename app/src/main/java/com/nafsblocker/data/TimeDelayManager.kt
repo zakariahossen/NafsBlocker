@@ -20,6 +20,7 @@ class TimeDelayManager(private val context: Context) {
 
     /** The only path that disables a protection or deletes a rule. */
     suspend fun confirm(featureKey: String) {
+        if (featureKey.startsWith(LIMIT_PREFIX)) return // applied by changeLimit
         if (!isUnlocked(db.timeDelays().find(featureKey))) return
         if (featureKey.startsWith(DELETE_PREFIX)) {
             featureKey.removePrefix(DELETE_PREFIX).toLongOrNull()?.let { db.blockedItems().deleteById(it) }
@@ -32,12 +33,25 @@ class TimeDelayManager(private val context: Context) {
             repo.set(it, false)
         }
         cancelRequest(featureKey)
-        if (repo.settings.first().enabled.isEmpty() && db.blockedItems().observeAll().first().isEmpty()) {
+        if (repo.settings.first().enabled.isEmpty() && db.blockedItems().observeAll().first().isEmpty() &&
+            db.timeLimits().getAll().first().isEmpty()) {
             KeepAliveService.stop(context)
         }
     }
 
+    /** null minutes deletes. Stricter changes are instant; looser ones need the wait. */
+    suspend fun changeLimit(pkg: String, minutes: Int?) {
+        val dao = db.timeLimits()
+        val old = dao.find(pkg)
+        val key = LIMIT_PREFIX + pkg
+        val looser = old != null && (minutes == null || minutes > old.dailyLimitMinutes)
+        if (looser && !isUnlocked(db.timeDelays().find(key))) return requestDisable(key)
+        if (minutes == null) dao.delete(pkg) else dao.save(AppTimeLimit(pkg, minutes))
+        if (looser) cancelRequest(key)
+    }
+
     companion object {
+        const val LIMIT_PREFIX = "time_limit_"
         const val DELAY_DURATION_MS = 24 * 60 * 60 * 1000L
         const val DELETE_PREFIX = "delete_item_"
         fun isUnlocked(request: TimeDelayRequest?) =

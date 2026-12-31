@@ -1,5 +1,6 @@
 package com.nafsblocker.ui
 
+import com.nafsblocker.ui.theme.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,13 +22,15 @@ fun TimeDelayScreen(vm: MainViewModel) {
         if (requests.isEmpty()) item { Text("No pending requests. Your protections stay as they are.") }
         items(requests, key = { it.featureKey }) { r ->
             val title = Feature.entries.find { it.key == r.featureKey }?.let { "Turn off ${it.title}" }
-                ?: "Delete " + (items.find { TimeDelayManager.DELETE_PREFIX + it.id == r.featureKey }?.value ?: "rule")
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
+                ?: if (r.featureKey.startsWith(TimeDelayManager.LIMIT_PREFIX))
+                    "Change limit: " + r.featureKey.removePrefix(TimeDelayManager.LIMIT_PREFIX) + " (finish in Time Manager)"
+                else "Delete " + (items.find { TimeDelayManager.DELETE_PREFIX + it.id == r.featureKey }?.value ?: "rule")
+            NafsCard {
+                Column {
                     Text(title)
                     Text(clock(r.unlocksAt - now), style = MaterialTheme.typography.displaySmall)
-                    if (TimeDelayManager.isUnlocked(r)) Button(onClick = { vm.confirm(r.featureKey) }) { Text("Confirm Action") }
-                    TextButton(onClick = { vm.cancel(r.featureKey) }) { Text("Cancel Request") }
+                    if (TimeDelayManager.isUnlocked(r) && !r.featureKey.startsWith(TimeDelayManager.LIMIT_PREFIX)) Button(onClick = { vm.confirm(r.featureKey) }) { Text("Confirm Action") }
+                    OutlinedButton(onClick = { vm.cancel(r.featureKey) }) { Text("Cancel Request") }
                 }
             }
         }

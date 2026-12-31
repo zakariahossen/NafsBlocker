@@ -47,12 +47,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancel(key: String) = viewModelScope.launch { delays.cancelRequest(key) }
 
+    val limits = db.timeLimits().getAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    fun changeLimit(pkg: String, minutes: Int?) = viewModelScope.launch { delays.changeLimit(pkg, minutes) }
+
     // Declared last so every property above is initialised.
     init {
         ProtectionWatchdogWorker.schedule(app)
         viewModelScope.launch {
-            combine(repo.settings, allItems) { s, items ->
-                s.onboardingCompleted && (s.enabled.isNotEmpty() || items.isNotEmpty())
+            combine(repo.settings, allItems, limits) { s, items, l ->
+                s.onboardingCompleted && (s.enabled.isNotEmpty() || items.isNotEmpty() || l.isNotEmpty())
             }.distinctUntilChanged().collect { if (it) KeepAliveService.start(app) }
         }
     }

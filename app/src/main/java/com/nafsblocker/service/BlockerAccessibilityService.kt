@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.nafsblocker.data.*
 import com.nafsblocker.permissions.PermissionsHelper
+import com.nafsblocker.permissions.PrivateDns
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -23,7 +24,9 @@ class BlockerAccessibilityService : AccessibilityService() {
         val sites: Set<String> = emptySet(),
         val keywords: KeywordMatcher = KeywordMatcher(emptyList()),
         val settings: Settings = Settings(),
-        val uninstallRequest: TimeDelayRequest? = null
+        val uninstallRequest: TimeDelayRequest? = null,
+        val dnsRequest: TimeDelayRequest? = null,
+        val limits: Map<String, Int> = emptyMap()
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -33,6 +36,12 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var lastBlock = 0L
     private var pending = false
     private var windowClass = ""
+    private val lastUsageCheck = HashMap<String, Long>()
+    private val overLimit = HashMap<String, String>()
+    // Catches a limit running out while the screen is quiet.
+    private val tick = object : Runnable {
+        override fun run() { if (::rules.isInitialized) scan(); handler.postDelayed(this, 30_000) }
+    }
     private val packageReceiver = PackageAddedReceiver()
 
     override fun onServiceConnected() {
@@ -44,8 +53,12 @@ class BlockerAccessibilityService : AccessibilityService() {
             SettingsRepository(applicationContext).settings,
             AppDatabase.get(this).timeDelays().observeAll()
         ) { a, w, k, s, d ->
-            Rules(a, w.map { hostOf(it) ?: it }.toSet(), KeywordMatcher(k), s, d.find { it.featureKey == Feature.UNINSTALL.key })
+            Rules(a, w.map { hostOf(it) ?: it }.toSet(), KeywordMatcher(k), s, d.find { it.featureKey == Feature.UNINSTALL.key },
+                d.find { it.featureKey == Feature.DNS.key })
         }
+            .combine(AppDatabase.get(this).timeLimits().getAll()) { r, l ->
+                r.copy(limits = l.filter { it.enabled }.associate { it.packageName to it.dailyLimitMinutes })
+            }
             .stateIn(scope, SharingStarted.Eagerly, Rules())
 
         ContextCompat.registerReceiver(
@@ -53,6 +66,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+
+        handler.postDelayed(tick, 30_000)
 
         // Never block our app, system UI, launchers, the keyboard or the phone app.
         val keyboard = android.provider.Settings.Secure
@@ -81,6 +96,9 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (pkg in GUARDED && isLockedScreen(root)) {
             return kick(Hit("Protection Locked by 24h TimeDelay", "System settings", "Protection Setting"))
         }
+        if (pkg in GUARDED && isDnsLocked(root)) {
+            return kick(Hit("DNS Protection Active", "Changing Private DNS is locked by 24h TimeDelay", "Protection Setting"))
+        }
         if (SystemClock.elapsedRealtime() - lastBlock < COOLDOWN_MS) return
         if (pkg in ignored) return
         val r = rules.value
@@ -89,6 +107,9 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         if (pkg.lowercase() in r.apps) return kick(Hit("Blocked App", label(pkg), SOURCE_CUSTOM))
         if (Feature.BROWSERS in on && SupportedBrowsers.isUnsupportedBrowser(this, pkg)) return kick(Hit("Unsupported Browser", label(pkg), "Protection Setting"))
+
+        SocialMediaBlocker.detect(root, pkg, on)?.let { return backOut(it) }
+        r.limits[pkg]?.let { checkLimit(pkg, it) }
 
         val barId = SupportedBrowsers.urlBarIds[pkg]
         if (barId != null) {
@@ -145,6 +166,24 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Targets only the Private DNS editor. Matching any "dns" text would also lock
+     * the Wi-Fi and network screens.
+     */
+    private fun isDnsLocked(root: AccessibilityNodeInfo): Boolean {
+        val r = rules.value
+        if (Feature.DNS !in r.settings.enabled || TimeDelayManager.isUnlocked(r.dnsRequest)) return false
+        val editor = windowClass.contains("PrivateDns", ignoreCase = true) ||
+            root.findAccessibilityNodeInfosByViewId(
+                "com.android.settings:id/private_dns_mode_provider_hostname"
+            ).isNotEmpty() ||
+            root.findAccessibilityNodeInfosByText(PrivateDns.HOST)
+                .any { it.className == "android.widget.EditText" }
+        if (!editor) return false
+        val setupGrace = SystemClock.elapsedRealtime() < PrivateDns.allowUntilMs && !PrivateDns.isActive(this)
+        return !setupGrace
+    }
+
     /** Breadth-first search over visible nodes, capped to stay responsive. */
     private fun find(root: AccessibilityNodeInfo, test: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
         val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
@@ -166,12 +205,38 @@ class BlockerAccessibilityService : AccessibilityService() {
         runCatching { startActivity(intent) }.onFailure { performGlobalAction(GLOBAL_ACTION_HOME) }
     }
 
+    private fun backOut(type: String) {
+        lastBlock = SystemClock.elapsedRealtime()
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        // Show the overlay after Back has reached the app.
+        handler.postDelayed({ block(Hit(type, "In-app feature", "Time Manager"), brief = true) }, 300)
+    }
+
+    private fun checkLimit(pkg: String, limit: Int) {
+        val mark = "${UsageStatsHelper.startOfDayMs()}:$limit"
+        val now = SystemClock.elapsedRealtime()
+        val known = overLimit[pkg] == mark
+        if (!known && now - (lastUsageCheck[pkg] ?: -30_000L) < 30_000) return
+        lastUsageCheck[pkg] = now
+        scope.launch {
+            val over = known || withContext(Dispatchers.IO) {
+                UsageStatsHelper.getTodayUsageMinutes(applicationContext, pkg) >= limit
+            }
+            if (over && rootInActiveWindow?.packageName?.toString() == pkg &&
+                SystemClock.elapsedRealtime() - lastBlock >= COOLDOWN_MS
+            ) {
+                overLimit[pkg] = mark
+                kick(Hit("Daily Limit Reached", "${label(pkg)} (${limit}m daily limit)", "Time Manager"))
+            }
+        }
+    }
+
     private fun kick(hit: Hit) {
         performGlobalAction(GLOBAL_ACTION_HOME)
         block(hit)
     }
 
-    private fun block(hit: Hit) {
+    private fun block(hit: Hit, brief: Boolean = false) {
         lastBlock = SystemClock.elapsedRealtime()
         scope.launch(Dispatchers.IO) {
             val log = AppDatabase.get(applicationContext).blockLog()
@@ -180,8 +245,9 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
         runCatching {
             startService(Intent(this, BlockOverlayService::class.java)
+                .putExtra(BlockOverlayService.EXTRA_BRIEF, brief)
                 .putExtra(BlockOverlayService.EXTRA_BLOCK_TYPE, hit.type)
-                .putExtra(BlockOverlayService.EXTRA_MATCHED_VALUE, "${hit.value}\nSource: ${hit.source}"))
+                .putExtra(BlockOverlayService.EXTRA_MATCHED_VALUE, if (hit.type == "DNS Protection Active") hit.value else "${hit.value}\nSource: ${hit.source}"))
         }
     }
 
@@ -199,7 +265,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         const val MAX_NODES = 300
         const val MAX_DEPTH = 25
         val GUARDED = setOf(
-            "com.android.settings", "com.samsung.accessibility", "com.miui.securitycenter",
+            "com.android.settings", "com.samsung.android.settings", "com.samsung.accessibility", "com.miui.securitycenter",
             "com.samsung.android.lool", "com.coloros.safecenter", "com.vivo.permissionmanager"
         )
     }

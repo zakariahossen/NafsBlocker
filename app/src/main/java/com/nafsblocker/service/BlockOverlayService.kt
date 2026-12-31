@@ -35,6 +35,7 @@ class BlockOverlayService : Service() {
         )
         getSystemService(WindowManager::class.java).addView(view, params)
         overlay = view
+        if (intent.getBooleanExtra(EXTRA_BRIEF, false)) view.postDelayed({ if (overlay === view) { remove(); stopSelf() } }, 1800)
         return START_STICKY
     }
 
@@ -49,20 +50,24 @@ class BlockOverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(px(24), px(32), px(24), px(24))
-            background = GradientDrawable().apply { setColor(Color.parseColor("#122120")); cornerRadius = 24 * d }
-            addView(label("🌿", 48f, "#4FD1A5"))
-            addView(label("Content Blocked by Nafs Blocker", 22f, "#E6F4F0"))
-            addView(label(type, 16f, "#4FD1A5"))
-            addView(label(matched, 14f, "#E6F4F0"))
-            addView(label("Protect your peace. Take a breath and step back.", 15f, "#A9C4BD"))
+            background = GradientDrawable().apply { setColor(Color.parseColor("#FFFFFF")); cornerRadius = 22 * d; setStroke(px(1), Color.parseColor("#DFEDE8")) }
+            addView(label("🌿", 48f, "#0F9D6E"))
+            addView(label("Content Blocked by Nafs Blocker", 22f, "#12211C"))
+            addView(label(type, 16f, "#0F9D6E"))
+            addView(label(matched, 14f, "#12211C"))
+            addView(label("Protect your peace. Take a breath and step back.", 15f, "#687A74"))
             addView(Button(this@BlockOverlayService).apply {
                 text = "Okay, take me back"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { setColor(Color.parseColor("#0F9D6E")); cornerRadius = 16 * d }
+                setPadding(px(24), px(12), px(24), px(12))
                 setOnClickListener { remove(); stopSelf() }
             })
         }
         return ScrollView(this).apply {
             isFillViewport = true
-            setBackgroundColor(Color.parseColor("#F20B1413"))
+            setBackgroundColor(Color.parseColor("#FAF4FAF8"))
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER
                 setPadding(px(24), px(24), px(24), px(24))
@@ -78,6 +83,7 @@ class BlockOverlayService : Service() {
 
     override fun onDestroy() { remove(); super.onDestroy() }
 
-    companion object { const val EXTRA_BLOCK_TYPE = "block_type"
+    companion object { const val EXTRA_BRIEF = "brief"
+        const val EXTRA_BLOCK_TYPE = "block_type"
         const val EXTRA_MATCHED_VALUE = "matched_value" }
 }

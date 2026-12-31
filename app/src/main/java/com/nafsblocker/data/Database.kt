@@ -80,11 +80,12 @@ interface TimeDelayDao {
     suspend fun delete(key: String)
 }
 
-@Database(entities = [BlockedItem::class, TimeDelayRequest::class, BlockLogEntity::class], version = 2, exportSchema = false)
+@Database(entities = [BlockedItem::class, TimeDelayRequest::class, BlockLogEntity::class, AppTimeLimit::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun blockedItems(): BlockedItemDao
     abstract fun timeDelays(): TimeDelayDao
     abstract fun blockLog(): BlockLogDao
+    abstract fun timeLimits(): AppTimeLimitDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -93,10 +94,16 @@ abstract class AppDatabase : RoomDatabase() {
                     "`type` TEXT NOT NULL, `matchedValue` TEXT NOT NULL, `source` TEXT NOT NULL, `timestamp` INTEGER NOT NULL)"
             )
         }
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `app_time_limits` (`packageName` TEXT NOT NULL, `dailyLimitMinutes` INTEGER NOT NULL, " +
+                    "`enabled` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`packageName`))"
+            )
+        }
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "nafs.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
     }

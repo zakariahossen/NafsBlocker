@@ -1,5 +1,7 @@
 package com.nafsblocker.ui
 
+import androidx.compose.material.icons.filled.Lock
+import com.nafsblocker.ui.theme.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +30,7 @@ fun OnboardingScreen(vm: MainViewModel) {
     val titles = listOf("Welcome", "Core permissions", "Accountability")
 
     @Composable
-    fun row(title: String, done: Boolean, onClick: () -> Unit) = ListItem(
+    fun row(title: String, done: Boolean, onClick: () -> Unit) = PillItem(
         headlineContent = { Text(title) },
         trailingContent = {
             if (done) Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineSmall)
@@ -36,13 +38,14 @@ fun OnboardingScreen(vm: MainViewModel) {
         }
     )
 
-    Scaffold { pad ->
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).padding(24.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                IconBadge(androidx.compose.material.icons.Icons.Default.Lock)
                 Text("Step ${step + 1} of 3", color = MaterialTheme.colorScheme.primary)
                 Text(titles[step], style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(16.dp))
-                when (step) {
+                NafsCard { when (step) {
                     0 -> Text("Nafs Blocker works entirely on this phone. It has no servers and no internet permission.")
                     1 -> {
                         Text("Blocking needs these. If Android says \"Restricted setting\", open App info, tap ⋮ and allow restricted settings.")
@@ -61,6 +64,7 @@ fun OnboardingScreen(vm: MainViewModel) {
                             row(f.title, f in settings.enabled) { vm.enable(f) }
                         }
                     }
+                }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

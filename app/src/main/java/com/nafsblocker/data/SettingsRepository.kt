@@ -12,7 +12,12 @@ enum class Feature(val key: String, val title: String) {
     ADULT_FILTER("adult_filter", "Adult content filter"),
     UNINSTALL("uninstall_protection", "Uninstall protection"),
     BROWSERS("block_unsupported_browsers", "Block unsupported browsers"),
-    NEW_APPS("block_new_apps", "Block newly installed apps")
+    NEW_APPS("block_new_apps", "Block newly installed apps"),
+    DNS("dns_setting_protection", "Protect DNS Settings"),
+    FB_REELS("block_fb_reels", "Block Facebook Reels"),
+    IG_REELS("block_ig_reels", "Block Instagram Reels"),
+    YT_SHORTS("block_yt_shorts", "Block YouTube Shorts"),
+    TG_SEARCH("block_tg_search", "Block Telegram Search")
 }
 
 data class Settings(
@@ -26,7 +31,12 @@ class SettingsRepository(private val context: Context) {
         Feature.ADULT_FILTER to "adultFilterEnabled",
         Feature.UNINSTALL to "uninstallProtectionEnabled",
         Feature.BROWSERS to "blockUnsupportedBrowsers",
-        Feature.NEW_APPS to "blockNewApps"
+        Feature.NEW_APPS to "blockNewApps",
+        Feature.DNS to "dnsSettingProtectionEnabled",
+        Feature.FB_REELS to "blockFacebookReels",
+        Feature.IG_REELS to "blockInstagramReels",
+        Feature.YT_SHORTS to "blockYouTubeShorts",
+        Feature.TG_SEARCH to "blockTelegramSearch"
     )
     private fun prefKey(f: Feature) = booleanPreferencesKey(names.getValue(f))
     private val onboarding = booleanPreferencesKey("onboardingCompleted")

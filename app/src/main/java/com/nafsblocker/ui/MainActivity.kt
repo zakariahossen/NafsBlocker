@@ -1,5 +1,12 @@
 package com.nafsblocker.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import com.nafsblocker.ui.theme.*
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,20 +24,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 
-private val Colors = darkColorScheme(
-    primary = Color(0xFF4FD1A5), onPrimary = Color(0xFF00382A),
-    primaryContainer = Color(0xFF0F4A3A), onPrimaryContainer = Color(0xFFC4F5E3),
-    secondary = Color(0xFF5EC4C0), secondaryContainer = Color(0xFF17403E),
-    background = Color(0xFF0B1413), surface = Color(0xFF0B1413),
-    surfaceContainer = Color(0xFF122120), surfaceContainerHighest = Color(0xFF1B2F2D)
-)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        setContent { MaterialTheme(colorScheme = Colors) { AppNav() } }
+        setContent {
+            NafsTheme {
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFEAF7F2), Canvas)))) { AppNav() }
+            }
+        }
     }
 }
 
@@ -47,10 +50,13 @@ private fun AppNav(vm: MainViewModel = viewModel()) {
     val tabs = listOf(
         Triple("dashboard", "Dashboard", Icons.Default.Home),
         Triple("blocklist", "Block list", Icons.Default.Lock),
+        Triple("time", "Time Manager", Icons.Default.PlayArrow),
         Triple("delay", "Time delay", Icons.Default.DateRange)
     )
-    Scaffold(bottomBar = {
-        NavigationBar {
+    Scaffold(containerColor = Color.Transparent, bottomBar = {
+        Column {
+        HorizontalDivider(color = Color(0xFFDCEBE5))
+        NavigationBar(containerColor = Color.White) {
             tabs.forEach { (route, label, icon) ->
                 NavigationBarItem(
                     selected = current == route,
@@ -62,14 +68,20 @@ private fun AppNav(vm: MainViewModel = viewModel()) {
                         }
                     },
                     icon = { Icon(icon, contentDescription = null) },
-                    label = { Text(label) }
+                    label = { Text(label, maxLines = 1, fontWeight = if (current == route) FontWeight.Bold else FontWeight.Normal) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Emerald, selectedTextColor = Emerald, indicatorColor = Mint,
+                        unselectedIconColor = Muted, unselectedTextColor = Muted
+                    )
                 )
             }
+        }
         }
     }) { pad ->
         NavHost(nav, startDestination = "dashboard", modifier = Modifier.padding(pad)) {
             composable("dashboard") { DashboardScreen(vm) }
             composable("blocklist") { BlockListScreen(vm) }
+            composable("time") { TimeManagerScreen(vm) }
             composable("delay") { TimeDelayScreen(vm) }
         }
     }

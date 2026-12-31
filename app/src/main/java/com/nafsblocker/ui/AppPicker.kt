@@ -1,5 +1,6 @@
 package com.nafsblocker.ui
 
+import com.nafsblocker.ui.theme.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,7 +18,7 @@ import com.nafsblocker.data.BlockType
 import com.nafsblocker.data.BlockedItem
 
 @Composable
-fun AppPicker(vm: MainViewModel, blocked: List<BlockedItem>, onUnblock: (Long) -> Unit, onClose: () -> Unit) {
+fun AppPicker(vm: MainViewModel, blocked: List<BlockedItem>, onUnblock: (Long) -> Unit, onPick: ((String) -> Unit)? = null, onClose: () -> Unit) {
     val apps by vm.apps.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.loadApps() }
@@ -26,7 +27,7 @@ fun AppPicker(vm: MainViewModel, blocked: List<BlockedItem>, onUnblock: (Long) -
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Choose apps to block", style = MaterialTheme.typography.titleLarge)
+                    Text(if (onPick == null) "Choose apps to block" else "Choose an app", style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = onClose) { Text("Done") }
                 }
                 OutlinedTextField(query, { query = it }, label = { Text("Search apps") }, singleLine = true,
@@ -41,14 +42,15 @@ fun AppPicker(vm: MainViewModel, blocked: List<BlockedItem>, onUnblock: (Long) -
                     items(shown, key = { it.packageName }) { app ->
                         val rule = blocked.find { it.value == app.packageName.lowercase() }
                         val icon = remember(app.packageName) { app.icon?.toBitmap(96, 96)?.asImageBitmap() }
-                        ListItem(
+                        PillItem(
                             leadingContent = {
                                 if (icon != null) Image(icon, null, Modifier.size(40.dp)) else Spacer(Modifier.size(40.dp))
                             },
                             headlineContent = { Text(app.appName) },
                             supportingContent = { Text(app.packageName) },
                             trailingContent = {
-                                Switch(checked = rule != null, onCheckedChange = { on ->
+                                if (onPick != null) TextButton(onClick = { onPick(app.packageName) }) { Text("Set limit") }
+                                else Switch(checked = rule != null, onCheckedChange = { on ->
                                     if (on) vm.add(BlockType.APP, app.packageName) else rule?.let { onUnblock(it.id) }
                                 })
                             }
