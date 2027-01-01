@@ -26,7 +26,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         val settings: Settings = Settings(),
         val uninstallRequest: TimeDelayRequest? = null,
         val dnsRequest: TimeDelayRequest? = null,
-        val limits: Map<String, Int> = emptyMap()
+        val limits: Map<String, Int> = emptyMap(),
+        val schedules: List<FocusModeSchedule> = emptyList()
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -59,6 +60,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             .combine(AppDatabase.get(this).timeLimits().getAll()) { r, l ->
                 r.copy(limits = l.filter { it.enabled }.associate { it.packageName to it.dailyLimitMinutes })
             }
+            .combine(AppDatabase.get(this).focusModes().getAll()) { r, f -> r.copy(schedules = f) }
             .stateIn(scope, SharingStarted.Eagerly, Rules())
 
         ContextCompat.registerReceiver(
@@ -104,6 +106,14 @@ class BlockerAccessibilityService : AccessibilityService() {
         val r = rules.value
         val on = r.settings.enabled
         val adult = Feature.ADULT_FILTER in on
+
+        val now = System.currentTimeMillis()
+        if (pkg !in ESSENTIALS && isFocusModeActiveNow(r.schedules, now)) {
+            // With overlapping schedules, an app must be whitelisted by all of them.
+            r.schedules.find { it.isActive(now) && pkg !in it.whitelistedPackages }?.let {
+                return kick(Hit("Focus Mode Active", "${it.name} (Essentials & Whitelist only)", "Focus Mode"))
+            }
+        }
 
         if (pkg.lowercase() in r.apps) return kick(Hit("Blocked App", label(pkg), SOURCE_CUSTOM))
         if (Feature.BROWSERS in on && SupportedBrowsers.isUnsupportedBrowser(this, pkg)) return kick(Hit("Unsupported Browser", label(pkg), "Protection Setting"))
@@ -209,7 +219,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         lastBlock = SystemClock.elapsedRealtime()
         performGlobalAction(GLOBAL_ACTION_BACK)
         // Show the overlay after Back has reached the app.
-        handler.postDelayed({ block(Hit(type, "In-app feature", "Time Manager"), brief = true) }, 300)
+        handler.postDelayed({ block(Hit(type, "In-app feature", "Time Limit"), brief = true) }, 300)
     }
 
     private fun checkLimit(pkg: String, limit: Int) {
@@ -226,7 +236,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 SystemClock.elapsedRealtime() - lastBlock >= COOLDOWN_MS
             ) {
                 overLimit[pkg] = mark
-                kick(Hit("Daily Limit Reached", "${label(pkg)} (${limit}m daily limit)", "Time Manager"))
+                kick(Hit("Daily Limit Reached", "${label(pkg)} (${limit}m daily limit)", "Time Limit"))
             }
         }
     }
@@ -264,6 +274,13 @@ class BlockerAccessibilityService : AccessibilityService() {
         const val COOLDOWN_MS = 1200L
         const val MAX_NODES = 300
         const val MAX_DEPTH = 25
+        val ESSENTIALS = setOf(
+            "android", "com.android.intentresolver", "com.android.phone", "com.android.server.telecom",
+            "com.android.emergency", "com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer",
+            "com.android.incallui", "com.samsung.android.incallui", "com.android.contacts",
+            "com.google.android.deskclock", "com.android.deskclock", "com.sec.android.app.clockpackage",
+            "com.coloros.alarmclock", "com.oneplus.deskclock", "com.whatsapp", "com.whatsapp.w4b"
+        )
         val GUARDED = setOf(
             "com.android.settings", "com.samsung.android.settings", "com.samsung.accessibility", "com.miui.securitycenter",
             "com.samsung.android.lool", "com.coloros.safecenter", "com.vivo.permissionmanager"

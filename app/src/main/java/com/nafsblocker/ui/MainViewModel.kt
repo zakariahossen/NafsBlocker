@@ -50,12 +50,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val limits = db.timeLimits().getAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     fun changeLimit(pkg: String, minutes: Int?) = viewModelScope.launch { delays.changeLimit(pkg, minutes) }
 
+    val schedules = db.focusModes().getAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    fun saveSchedule(s: FocusModeSchedule) = viewModelScope.launch { delays.saveSchedule(s) }
+
     // Declared last so every property above is initialised.
     init {
         ProtectionWatchdogWorker.schedule(app)
         viewModelScope.launch {
-            combine(repo.settings, allItems, limits) { s, items, l ->
-                s.onboardingCompleted && (s.enabled.isNotEmpty() || items.isNotEmpty() || l.isNotEmpty())
+            combine(repo.settings, allItems, limits, schedules) { s, items, l, f ->
+                s.onboardingCompleted && (s.enabled.isNotEmpty() || items.isNotEmpty() || l.isNotEmpty() || f.isNotEmpty())
             }.distinctUntilChanged().collect { if (it) KeepAliveService.start(app) }
         }
     }

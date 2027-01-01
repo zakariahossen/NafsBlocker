@@ -1,0 +1,130 @@
+package com.nafsblocker.ui
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nafsblocker.data.*
+import com.nafsblocker.ui.theme.*
+
+private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+private fun time(m: Int) = "%02d:%02d".format(m / 60, m % 60)
+
+@Composable
+fun FocusModeSection(vm: MainViewModel) {
+    val schedules by vm.schedules.collectAsStateWithLifecycle()
+    val now by rememberNow()
+    var editing by remember { mutableStateOf<FocusModeSchedule?>(null) }
+    var gate by remember { mutableStateOf<String?>(null) }
+
+    NafsCard {
+        CardHeader(Icons.Default.Lock, "Focus Mode") {
+            Text("${schedules.size}/$MAX_SCHEDULES schedules used", style = MaterialTheme.typography.labelMedium, color = Muted)
+        }
+        schedules.find { it.isActive(now) }?.let {
+            Surface(color = Mint, shape = MaterialTheme.shapes.large) {
+                Text("● ${it.name} is active now", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Emerald)
+            }
+        }
+        schedules.forEach { s ->
+            val days = dayNames.filterIndexed { i, _ -> s.daysOfWeekMask and (1 shl i) != 0 }.joinToString()
+            PillItem(
+                headlineContent = { Text(s.name) },
+                supportingContent = {
+                    Column {
+                        Text("$days\n${time(s.startMinutes)} - ${time(s.endMinutes)} · ${s.whitelistedPackages.size} whitelisted")
+                        Row {
+                            TextButton(onClick = { editing = s }) { Text("Edit") }
+                            TextButton(onClick = { gate = FOCUS_DELETE_PREFIX + s.id }) { Text("Delete") }
+                        }
+                    }
+                },
+                trailingContent = {
+                    Switch(checked = s.enabled, onCheckedChange = { on ->
+                        if (on) vm.saveSchedule(s.copy(enabled = true)) else gate = FOCUS_PREFIX + s.id
+                    })
+                }
+            )
+        }
+        if (schedules.size < MAX_SCHEDULES) Button(onClick = {
+            editing = FocusModeSchedule(name = "Study", daysOfWeekMask = 31, startMinutes = 540, endMinutes = 720)
+        }) { Text("Add Focus Mode") }
+    }
+    gate?.let { key -> GateDialog(vm, key, "Turn off or delete Focus Mode") { gate = null } }
+    editing?.let { ScheduleDialog(vm, it) { editing = null } }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun ScheduleDialog(vm: MainViewModel, original: FocusModeSchedule, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var draft by remember { mutableStateOf(original) }
+    var picking by remember { mutableStateOf(false) }
+    val requests by vm.requests.collectAsStateWithLifecycle()
+    val now by rememberNow()
+    val key = FOCUS_PREFIX + original.id
+    val request = requests.find { it.featureKey == key }
+    val unlocked = now > 0 && TimeDelayManager.isUnlocked(request)
+    val looser = remember(draft) { original.id != 0L && original.enabled && loosens(original, draft) }
+    val valid = draft.name.isNotBlank() && draft.daysOfWeekMask != 0 && draft.startMinutes != draft.endMinutes
+
+    fun pickTime(current: Int, set: (Int) -> Unit) =
+        TimePickerDialog(context, { _, h, m -> set(h * 60 + m) }, current / 60, current % 60, true).show()
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Focus Mode") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(draft.name, { draft = draft.copy(name = it) }, label = { Text("Name") }, singleLine = true)
+                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                    dayNames.forEachIndexed { i, d ->
+                        FilterChip(
+                            selected = draft.daysOfWeekMask and (1 shl i) != 0,
+                            onClick = { draft = draft.copy(daysOfWeekMask = draft.daysOfWeekMask xor (1 shl i)) },
+                            label = { Text(d) }
+                        )
+                    }
+                }
+                OutlinedButton(onClick = { pickTime(draft.startMinutes) { draft = draft.copy(startMinutes = it) } }) {
+                    Text("Start ${time(draft.startMinutes)}")
+                }
+                OutlinedButton(onClick = { pickTime(draft.endMinutes) { draft = draft.copy(endMinutes = it) } }) {
+                    Text("End ${time(draft.endMinutes)}")
+                }
+                OutlinedButton(onClick = { picking = true }) { Text("Whitelist apps (${draft.whitelistedPackages.size})") }
+                Text("Phone, clock and WhatsApp are always allowed. Add SMS, maps or banking apps if you need them.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (looser && !unlocked) Text(
+                    if (request == null) "This change blocks less, so it needs a 24-hour wait."
+                    else "Locked: ${clock(request.unlocksAt - now)} remaining"
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid && (!looser || unlocked || request == null), onClick = {
+                vm.saveSchedule(draft)
+                onClose()
+            }) { Text(if (looser && !unlocked) "Start 24-hour wait" else "Save") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Close") } }
+    )
+    if (picking) AppPicker(
+        vm, emptyList(), {},
+        onPick = { pkg ->
+            val list = draft.whitelistedPackages
+            draft = draft.copy(whitelistedPackages = if (pkg in list) list - pkg else list + pkg)
+        },
+        selected = draft.whitelistedPackages.toSet(),
+        pickLabel = "Allow"
+    ) { picking = false }
+}

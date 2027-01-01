@@ -50,7 +50,7 @@ private fun AppNav(vm: MainViewModel = viewModel()) {
     val tabs = listOf(
         Triple("dashboard", "Dashboard", Icons.Default.Home),
         Triple("blocklist", "Block list", Icons.Default.Lock),
-        Triple("time", "Time Manager", Icons.Default.PlayArrow),
+        Triple("time", "Time Limit", Icons.Default.PlayArrow),
         Triple("delay", "Time delay", Icons.Default.DateRange)
     )
     Scaffold(containerColor = Color.Transparent, bottomBar = {

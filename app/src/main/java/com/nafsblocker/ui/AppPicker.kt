@@ -18,7 +18,7 @@ import com.nafsblocker.data.BlockType
 import com.nafsblocker.data.BlockedItem
 
 @Composable
-fun AppPicker(vm: MainViewModel, blocked: List<BlockedItem>, onUnblock: (Long) -> Unit, onPick: ((String) -> Unit)? = null, onClose: () -> Unit) {
+fun AppPicker(vm: MainViewModel, blocked: List<BlockedItem>, onUnblock: (Long) -> Unit, onPick: ((String) -> Unit)? = null, selected: Set<String> = emptySet(), pickLabel: String = "Set limit", onClose: () -> Unit) {
     val apps by vm.apps.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.loadApps() }
@@ -49,7 +49,7 @@ fun AppPicker(vm: MainViewModel, blocked: List<BlockedItem>, onUnblock: (Long) -
                             headlineContent = { Text(app.appName) },
                             supportingContent = { Text(app.packageName) },
                             trailingContent = {
-                                if (onPick != null) TextButton(onClick = { onPick(app.packageName) }) { Text("Set limit") }
+                                if (onPick != null) TextButton(onClick = { onPick(app.packageName) }) { Text(if (app.packageName in selected) "✓ Allowed" else pickLabel) }
                                 else Switch(checked = rule != null, onCheckedChange = { on ->
                                     if (on) vm.add(BlockType.APP, app.packageName) else rule?.let { onUnblock(it.id) }
                                 })

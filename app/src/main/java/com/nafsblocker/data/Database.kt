@@ -80,12 +80,14 @@ interface TimeDelayDao {
     suspend fun delete(key: String)
 }
 
-@Database(entities = [BlockedItem::class, TimeDelayRequest::class, BlockLogEntity::class, AppTimeLimit::class], version = 3, exportSchema = false)
+@Database(entities = [BlockedItem::class, TimeDelayRequest::class, BlockLogEntity::class, AppTimeLimit::class, FocusModeSchedule::class], version = 4, exportSchema = false)
+@TypeConverters(StringListConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun blockedItems(): BlockedItemDao
     abstract fun timeDelays(): TimeDelayDao
     abstract fun blockLog(): BlockLogDao
     abstract fun timeLimits(): AppTimeLimitDao
+    abstract fun focusModes(): FocusModeDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -100,10 +102,18 @@ abstract class AppDatabase : RoomDatabase() {
                     "`enabled` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`packageName`))"
             )
         }
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `focus_schedules` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, `daysOfWeekMask` INTEGER NOT NULL, `startMinutes` INTEGER NOT NULL, " +
+                    "`endMinutes` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `whitelistedPackages` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL)"
+            )
+        }
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "nafs.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build().also { instance = it }
         }
     }

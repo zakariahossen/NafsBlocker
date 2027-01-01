@@ -17,7 +17,7 @@ fun clock(ms: Long): String {
 }
 
 @Composable
-fun GateDialog(vm: MainViewModel, key: String, title: String, onClose: () -> Unit) {
+fun GateDialog(vm: MainViewModel, key: String, title: String, onConfirm: () -> Unit = { vm.confirm(key) }, onClose: () -> Unit) {
     val requests by vm.requests.collectAsStateWithLifecycle()
     val now by rememberNow()
     val request = requests.find { it.featureKey == key }
@@ -38,7 +38,7 @@ fun GateDialog(vm: MainViewModel, key: String, title: String, onClose: () -> Uni
             TextButton(onClick = {
                 when {
                     request == null -> vm.requestDisable(key)
-                    unlocked -> { onClose(); vm.confirm(key) }
+                    unlocked -> { onConfirm(); onClose() }
                     else -> onClose()
                 }
             }) { Text(if (request == null) "Start 24-hour wait" else if (unlocked) "Confirm Disable / Delete" else "Close") }

@@ -32,6 +32,7 @@ fun DashboardScreen(vm: MainViewModel) {
         onPauseOrDispose { }
     }
     val core = Feature.entries.take(4)
+    val shortForm = setOf(Feature.FB_REELS, Feature.IG_REELS, Feature.YT_SHORTS, Feature.TG_SEARCH)
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -79,11 +80,6 @@ fun DashboardScreen(vm: MainViewModel) {
             }
         }
         item {
-            DnsCard(Feature.DNS in settings.enabled, requests.any { it.featureKey == Feature.DNS.key }) { on ->
-                if (on) vm.enable(Feature.DNS) else gate = Feature.DNS
-            }
-        }
-        item {
             NafsCard {
                 CardHeader(Icons.Default.Lock, "Protections")
                 core.forEach { f ->
@@ -113,6 +109,28 @@ fun DashboardScreen(vm: MainViewModel) {
                         supportingContent = { Text("${b.type} · ${b.source} · $time") }
                     )
                 }
+            }
+        }
+        item {
+            NafsCard {
+                CardHeader(Icons.Default.PlayArrow, "Short Videos & Search")
+                Feature.entries.filter { it in shortForm }.forEach { f ->
+                    val pending = requests.any { it.featureKey == f.key }
+                    PillItem(
+                        headlineContent = { Text(f.title) },
+                        supportingContent = if (pending) { { Text("Disable requested. Tap the switch for status.") } } else null,
+                        trailingContent = {
+                            Switch(checked = f in settings.enabled, onCheckedChange = { on ->
+                                if (on) vm.enable(f) else gate = f
+                            })
+                        }
+                    )
+                }
+            }
+        }
+        item {
+            DnsCard(Feature.DNS in settings.enabled, requests.any { it.featureKey == Feature.DNS.key }) { on ->
+                if (on) vm.enable(Feature.DNS) else gate = Feature.DNS
             }
         }
     }

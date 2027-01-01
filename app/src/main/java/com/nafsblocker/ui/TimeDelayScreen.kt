@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nafsblocker.data.Feature
+import com.nafsblocker.data.FOCUS_PREFIX
+import com.nafsblocker.data.FOCUS_DELETE_PREFIX
 import com.nafsblocker.data.TimeDelayManager
 
 @Composable
@@ -22,8 +24,10 @@ fun TimeDelayScreen(vm: MainViewModel) {
         if (requests.isEmpty()) item { Text("No pending requests. Your protections stay as they are.") }
         items(requests, key = { it.featureKey }) { r ->
             val title = Feature.entries.find { it.key == r.featureKey }?.let { "Turn off ${it.title}" }
-                ?: if (r.featureKey.startsWith(TimeDelayManager.LIMIT_PREFIX))
-                    "Change limit: " + r.featureKey.removePrefix(TimeDelayManager.LIMIT_PREFIX) + " (finish in Time Manager)"
+                ?: if (r.featureKey.startsWith(FOCUS_DELETE_PREFIX)) "Delete Focus Mode schedule"
+                else if (r.featureKey.startsWith(FOCUS_PREFIX)) "Turn off or loosen Focus Mode"
+                else if (r.featureKey.startsWith(TimeDelayManager.LIMIT_PREFIX))
+                    "Change limit: " + r.featureKey.removePrefix(TimeDelayManager.LIMIT_PREFIX) + " (finish in Time Limit)"
                 else "Delete " + (items.find { TimeDelayManager.DELETE_PREFIX + it.id == r.featureKey }?.value ?: "rule")
             NafsCard {
                 Column {

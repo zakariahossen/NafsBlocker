@@ -22,7 +22,16 @@ class TimeDelayManager(private val context: Context) {
     suspend fun confirm(featureKey: String) {
         if (featureKey.startsWith(LIMIT_PREFIX)) return // applied by changeLimit
         if (!isUnlocked(db.timeDelays().find(featureKey))) return
-        if (featureKey.startsWith(DELETE_PREFIX)) {
+        if (featureKey.startsWith(FOCUS_DELETE_PREFIX)) {
+            featureKey.removePrefix(FOCUS_DELETE_PREFIX).toLongOrNull()?.let {
+                db.focusModes().delete(it)
+                cancelRequest(FOCUS_PREFIX + it)
+            }
+        } else if (featureKey.startsWith(FOCUS_PREFIX)) {
+            featureKey.removePrefix(FOCUS_PREFIX).toLongOrNull()?.let { id ->
+                db.focusModes().find(id)?.let { db.focusModes().update(it.copy(enabled = false)) }
+            }
+        } else if (featureKey.startsWith(DELETE_PREFIX)) {
             featureKey.removePrefix(DELETE_PREFIX).toLongOrNull()?.let { db.blockedItems().deleteById(it) }
         } else Feature.entries.find { it.key == featureKey }?.let {
             if (it == Feature.UNINSTALL) {
@@ -34,7 +43,8 @@ class TimeDelayManager(private val context: Context) {
         }
         cancelRequest(featureKey)
         if (repo.settings.first().enabled.isEmpty() && db.blockedItems().observeAll().first().isEmpty() &&
-            db.timeLimits().getAll().first().isEmpty()) {
+            db.timeLimits().getAll().first().isEmpty() &&
+            db.focusModes().getAll().first().isEmpty()) {
             KeepAliveService.stop(context)
         }
     }
@@ -48,6 +58,18 @@ class TimeDelayManager(private val context: Context) {
         if (looser && !isUnlocked(db.timeDelays().find(key))) return requestDisable(key)
         if (minutes == null) dao.delete(pkg) else dao.save(AppTimeLimit(pkg, minutes))
         if (looser) cancelRequest(key)
+    }
+
+    /** Edits that block less on an enabled schedule wait 24 hours. */
+    suspend fun saveSchedule(schedule: FocusModeSchedule) {
+        val dao = db.focusModes()
+        if (schedule.id == 0L) return dao.addIfRoom(schedule)
+        val old = dao.find(schedule.id) ?: return
+        val key = FOCUS_PREFIX + schedule.id
+        val looser = old.enabled && loosens(old, schedule)
+        if (looser && !isUnlocked(db.timeDelays().find(key))) return requestDisable(key)
+        dao.update(schedule)
+        if (looser || !old.enabled) cancelRequest(key)
     }
 
     companion object {

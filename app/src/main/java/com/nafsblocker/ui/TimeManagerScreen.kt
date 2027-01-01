@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,22 +23,14 @@ import com.nafsblocker.permissions.PermissionsHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val featureCards = listOf(
-    Feature.FB_REELS to "Keeps Facebook working, blocks only Reels",
-    Feature.IG_REELS to "Keeps Instagram working, blocks only Reels",
-    Feature.YT_SHORTS to "Keeps YouTube working, blocks only Shorts",
-    Feature.TG_SEARCH to "Blocks Telegram's search screen"
-)
-
 private fun duration(m: Int) = if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m"
 
 @Composable
 fun TimeManagerScreen(vm: MainViewModel) {
     val context = LocalContext.current
-    val settings by vm.settings.collectAsStateWithLifecycle()
     val limits by vm.limits.collectAsStateWithLifecycle()
     val apps by vm.apps.collectAsStateWithLifecycle()
-    var gate by remember { mutableStateOf<Feature?>(null) }
+    var deleting by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<String?>(null) }
     var usageAllowed by remember { mutableStateOf(false) }
@@ -54,18 +48,8 @@ fun TimeManagerScreen(vm: MainViewModel) {
     }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("Short videos and search", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium) }
-        items(featureCards) { (f, note) ->
-            NafsCard {
-                PillItem(
-                    headlineContent = { Text(f.title) },
-                    supportingContent = { Text(note) },
-                    trailingContent = {
-                        Switch(checked = f in settings.enabled, onCheckedChange = { if (it) vm.enable(f) else gate = f })
-                    }
-                )
-            }
-        }
+        item { Text("Time Limit", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineSmall) }
+        item { FocusModeSection(vm) }
         item { Text("Daily app time limits", style = MaterialTheme.typography.titleMedium) }
         if (!usageAllowed) item {
             NafsCard {
@@ -92,12 +76,19 @@ fun TimeManagerScreen(vm: MainViewModel) {
                         Text("${duration(used)} / ${duration(limit.dailyLimitMinutes)} used today")
                     }
                     TextButton(onClick = { editing = limit.packageName }) { Text("Edit") }
+                    IconButton(onClick = { deleting = limit.packageName }) {
+                        Icon(Icons.Default.Delete, "Delete limit", tint = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }
     }
 
-    gate?.let { GateDialog(vm, it.key, "Turn off ${it.title}") { gate = null } }
+    deleting?.let { pkg ->
+        GateDialog(vm, TimeDelayManager.LIMIT_PREFIX + pkg, "Delete this limit", { vm.changeLimit(pkg, null) }) {
+            deleting = null
+        }
+    }
     if (picking) AppPicker(vm, emptyList(), {}, onPick = { editing = it; picking = false }) { picking = false }
     editing?.let { pkg -> LimitDialog(vm, pkg, limits.find { it.packageName == pkg }) { editing = null } }
 }
@@ -127,15 +118,11 @@ private fun LimitDialog(vm: MainViewModel, pkg: String, current: AppTimeLimit?, 
                 stepper("${minutes / 60} hours", 60)
                 stepper("${minutes % 60} minutes", 5)
                 if (current != null) Text(when {
-                    unlocked -> "The wait is over. You can raise or delete this limit."
+                    unlocked -> "The wait is over. You can change this limit."
                     request != null -> "Locked: ${clock(request.unlocksAt - now)} remaining"
-                    else -> "Lowering is instant. Raising or deleting takes 24 hours."
+                    else -> "Lowering is instant. Raising takes 24 hours."
                 })
                 if (request != null) TextButton(onClick = { vm.cancel(key) }) { Text("Cancel Request") }
-                if (current != null) TextButton(
-                    enabled = request == null || unlocked,
-                    onClick = { vm.changeLimit(pkg, null); if (unlocked) onClose() }
-                ) { Text(if (unlocked) "Delete limit" else "Request delete (24h)") }
             }
         },
         confirmButton = {
