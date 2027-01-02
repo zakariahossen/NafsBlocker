@@ -1,5 +1,9 @@
 package com.nafsblocker.ui
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.nafsblocker.permissions.AccessibilityRestoreHelper
+import com.nafsblocker.permissions.OwnerMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +29,12 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        AccessibilityRestoreHelper.tryRestoreAccessibilityService(this)
+        lifecycleScope.launch { OwnerMode.apply(applicationContext) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)

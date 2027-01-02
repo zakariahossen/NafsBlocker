@@ -1,5 +1,9 @@
 package com.nafsblocker.ui
 
+import androidx.compose.foundation.text.selection.SelectionContainer
+import com.nafsblocker.permissions.AccessibilityRestoreHelper
+import com.nafsblocker.permissions.OwnerMode
+import com.nafsblocker.service.XiaomiPowerGuard
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.layout.*
@@ -51,6 +55,13 @@ fun DeviceSurvivalCard() {
                 Text("Menu names vary by software version. If Uninstall protection is on, App info stays locked.",
                     style = MaterialTheme.typography.bodySmall)
                 Button(onClick = { PermissionsHelper.openAppInfo(context) }) { Text("Open App Info") }
+                if (XiaomiPowerGuard.isXiaomi()) {
+                    val restore = AccessibilityRestoreHelper.hasWriteSecureSettings(context)
+                    Text("Optional, once, from a computer. Auto-restore: " + if (restore) "Enabled" else "Not granted")
+                    SelectionContainer { Text("adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS") }
+                    Text("Strongest (read the warnings first). Owner mode: " + if (OwnerMode.isActive(context)) "Active" else "Off")
+                    SelectionContainer { Text("adb shell dpm set-device-owner ${context.packageName}/.service.NafsDeviceAdminReceiver") }
+                }
             }
         }
     }

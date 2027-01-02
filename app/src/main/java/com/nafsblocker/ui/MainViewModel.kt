@@ -18,12 +18,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val items = BlockType.entries.associateWith { db.blockedItems().observe(it) }
     fun items(type: BlockType) = items.getValue(type)
 
-    val recentBlocks = db.blockLog().observeRecent().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val _apps = MutableStateFlow<List<AppInfo>?>(null)
     val apps = _apps.asStateFlow()
 
     fun loadApps() = viewModelScope.launch { _apps.value = InstalledAppHelper.load(getApplication()) }
-    fun clearLog() = viewModelScope.launch { db.blockLog().clear() }
 
     val onboarded = repo.settings.map<Settings, Boolean?> { it.onboardingCompleted }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)

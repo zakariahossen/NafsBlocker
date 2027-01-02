@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import com.nafsblocker.service.NafsDeviceAdminReceiver
 import com.nafsblocker.service.KeepAliveService
+import com.nafsblocker.permissions.OwnerMode
 import kotlinx.coroutines.flow.first
 
 class TimeDelayManager(private val context: Context) {
@@ -35,6 +36,7 @@ class TimeDelayManager(private val context: Context) {
             featureKey.removePrefix(DELETE_PREFIX).toLongOrNull()?.let { db.blockedItems().deleteById(it) }
         } else Feature.entries.find { it.key == featureKey }?.let {
             if (it == Feature.UNINSTALL) {
+                OwnerMode.release(context)
                 val admin = ComponentName(context, NafsDeviceAdminReceiver::class.java)
                 val dpm = context.getSystemService(DevicePolicyManager::class.java)
                 if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin)

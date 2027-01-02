@@ -16,15 +16,12 @@ import com.nafsblocker.data.Feature
 import com.nafsblocker.permissions.AppPermission
 import com.nafsblocker.permissions.PermissionsHelper
 import com.nafsblocker.ui.theme.*
-import java.text.DateFormat
-import java.util.Date
 
 @Composable
 fun DashboardScreen(vm: MainViewModel) {
     val context = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val requests by vm.requests.collectAsStateWithLifecycle()
-    val recent by vm.recentBlocks.collectAsStateWithLifecycle()
     var gate by remember { mutableStateOf<Feature?>(null) }
     var granted by remember { mutableStateOf(AppPermission.entries.filter { it.isGranted(context) }.toSet()) }
     LifecycleResumeEffect(Unit) {
@@ -95,18 +92,6 @@ fun DashboardScreen(vm: MainViewModel) {
                                 else vm.enable(f)
                             })
                         }
-                    )
-                }
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text("Recent blocks", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
-                    if (recent.isNotEmpty()) TextButton(onClick = { vm.clearLog() }) { Text("Clear log") }
-                }
-                if (recent.isEmpty()) Text("Nothing has been blocked yet.", color = Muted)
-                recent.forEach { b ->
-                    val time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(b.timestamp))
-                    PillItem(
-                        headlineContent = { Text(b.matchedValue) },
-                        supportingContent = { Text("${b.type} · ${b.source} · $time") }
                     )
                 }
             }

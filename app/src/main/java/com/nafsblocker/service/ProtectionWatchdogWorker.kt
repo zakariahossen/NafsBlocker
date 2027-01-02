@@ -1,5 +1,6 @@
 package com.nafsblocker.service
 
+import com.nafsblocker.permissions.AccessibilityRestoreHelper
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.*
 import android.content.Context
@@ -15,6 +16,7 @@ import java.util.concurrent.TimeUnit
 
 class ProtectionWatchdogWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        AccessibilityRestoreHelper.tryRestoreAccessibilityService(applicationContext)
         check(applicationContext)
         return Result.success()
     }

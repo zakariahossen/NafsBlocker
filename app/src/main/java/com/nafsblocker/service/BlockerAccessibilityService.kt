@@ -87,6 +87,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             val name = event.className?.toString().orEmpty()
             if (!name.startsWith("android.widget.") && !name.startsWith("android.view.")) windowClass = name
         }
+        if (event != null && ::rules.isInitialized && guardPowerSaver(event)) return
         if (pending || !::rules.isInitialized) return
         pending = true
         handler.postDelayed({ pending = false; scan() }, 150)
@@ -215,6 +216,21 @@ class BlockerAccessibilityService : AccessibilityService() {
         runCatching { startActivity(intent) }.onFailure { performGlobalAction(GLOBAL_ACTION_HOME) }
     }
 
+    private fun guardPowerSaver(event: AccessibilityEvent): Boolean {
+        val r = rules.value
+        if (Feature.UNINSTALL !in r.settings.enabled || TimeDelayManager.isUnlocked(r.uninstallRequest)) return false
+        if (!XiaomiPowerGuard.matches(this, event)) return false
+        if (SystemClock.elapsedRealtime() - lastBlock < COOLDOWN_MS) return true
+        lastBlock = SystemClock.elapsedRealtime()
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        if (event.packageName?.toString() != "com.android.systemui") performGlobalAction(GLOBAL_ACTION_HOME)
+        else if (android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        handler.postDelayed({
+            block(Hit("Ultra Battery Saver Blocked", "Locked by 24h TimeDelay to prevent protection bypass", "Protection Setting"))
+        }, 300)
+        return true
+    }
+
     private fun backOut(type: String) {
         lastBlock = SystemClock.elapsedRealtime()
         performGlobalAction(GLOBAL_ACTION_BACK)
@@ -257,7 +273,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             startService(Intent(this, BlockOverlayService::class.java)
                 .putExtra(BlockOverlayService.EXTRA_BRIEF, brief)
                 .putExtra(BlockOverlayService.EXTRA_BLOCK_TYPE, hit.type)
-                .putExtra(BlockOverlayService.EXTRA_MATCHED_VALUE, if (hit.type == "DNS Protection Active") hit.value else "${hit.value}\nSource: ${hit.source}"))
+                .putExtra(BlockOverlayService.EXTRA_MATCHED_VALUE, if (hit.type == "DNS Protection Active" || hit.type.startsWith("Ultra")) hit.value else "${hit.value}\nSource: ${hit.source}"))
         }
     }
 

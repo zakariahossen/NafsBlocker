@@ -1,5 +1,7 @@
 package com.nafsblocker.service
 
+import com.nafsblocker.permissions.AccessibilityRestoreHelper
+import com.nafsblocker.permissions.OwnerMode
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,6 +14,8 @@ class BootReceiver : BroadcastReceiver() {
         val safe = context.packageManager.isSafeMode
         val app = context.applicationContext
         async {
+            AccessibilityRestoreHelper.tryRestoreAccessibilityService(app)
+            OwnerMode.apply(app)
             val repo = SettingsRepository(app)
             repo.setSafeModeBoot(safe)
             if (repo.settings.first().onboardingCompleted) {
