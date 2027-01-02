@@ -1,9 +1,12 @@
 package com.nafsblocker.data
 
 import android.content.Context
+import android.text.format.DateFormat
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore("settings")
@@ -23,8 +26,15 @@ enum class Feature(val key: String, val title: String) {
 data class Settings(
     val enabled: Set<Feature> = emptySet(),
     val onboardingCompleted: Boolean = false,
-    val safeModeBoot: Boolean = false
+    val safeModeBoot: Boolean = false,
+    val controlCenterLocked: Boolean = false,
+    /** Chosen waits in hours, by TimeDelayRules setting key. */
+    val delayHours: Map<String, Int> = emptyMap(),
+    val use24HourClock: Boolean = false
 )
+
+private const val DELAY = "delayHours_"
+private const val PENDING = "delayPending_"
 
 class SettingsRepository(private val context: Context) {
     private val names = mapOf(
@@ -42,12 +52,31 @@ class SettingsRepository(private val context: Context) {
     private val onboarding = booleanPreferencesKey("onboardingCompleted")
 
     private val safeMode = booleanPreferencesKey("safeModeBoot")
+    private val controlCenterLock = booleanPreferencesKey("controlCenterLocked")
+
+    private val clock24 = booleanPreferencesKey("use24HourClock")
+    private fun delayKey(key: String) = intPreferencesKey(DELAY + key)
+    private fun pendingKey(key: String) = intPreferencesKey(PENDING + key)
 
     val settings = context.dataStore.data.map { p ->
-        Settings(Feature.entries.filter { p[prefKey(it)] == true }.toSet(), p[onboarding] == true, p[safeMode] == true)
+        Settings(Feature.entries.filter { p[prefKey(it)] == true }.toSet(), p[onboarding] == true, p[safeMode] == true,
+            p[controlCenterLock] == true,
+            p.asMap().entries.filter { it.key.name.startsWith(DELAY) }
+                .associate { it.key.name.removePrefix(DELAY) to it.value as Int },
+            p[clock24] ?: DateFormat.is24HourFormat(context))
     }
 
+    suspend fun setDelayHours(key: String, hours: Int) { context.dataStore.edit { it[delayKey(key)] = hours } }
+    suspend fun pendingDelayHours(key: String): Int? = context.dataStore.data.first()[pendingKey(key)]
+    suspend fun setPendingDelayHours(key: String, hours: Int?) {
+        context.dataStore.edit { if (hours == null) it.remove(pendingKey(key)) else it[pendingKey(key)] = hours }
+    }
+    suspend fun clearDelay(key: String) {
+        context.dataStore.edit { it.remove(delayKey(key)); it.remove(pendingKey(key)) }
+    }
+    suspend fun setUse24HourClock(on: Boolean) { context.dataStore.edit { it[clock24] = on } }
     suspend fun set(f: Feature, on: Boolean) { context.dataStore.edit { it[prefKey(f)] = on } }
     suspend fun setSafeModeBoot(on: Boolean) { context.dataStore.edit { it[safeMode] = on } }
+    suspend fun confirmControlCenterLock() { context.dataStore.edit { it[controlCenterLock] = true } }
     suspend fun completeOnboarding() { context.dataStore.edit { it[onboarding] = true } }
 }

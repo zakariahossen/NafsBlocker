@@ -5,6 +5,7 @@ import com.nafsblocker.permissions.OwnerMode
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.nafsblocker.data.ClockIntegrityManager
 import com.nafsblocker.data.SettingsRepository
 import kotlinx.coroutines.flow.first
 
@@ -16,6 +17,7 @@ class BootReceiver : BroadcastReceiver() {
         async {
             AccessibilityRestoreHelper.tryRestoreAccessibilityService(app)
             OwnerMode.apply(app)
+            ClockIntegrityManager.check(app)
             val repo = SettingsRepository(app)
             repo.setSafeModeBoot(safe)
             if (repo.settings.first().onboardingCompleted) {

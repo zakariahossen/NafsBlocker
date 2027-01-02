@@ -55,7 +55,7 @@ fun OnboardingScreen(vm: MainViewModel) {
                         }
                     }
                     else -> {
-                        Text("Optional. Turning any of these off later takes 24 hours.")
+                        Text("Optional. Turning these off later means waiting: 3 days by default, or 24 hours for new-app blocking.")
                         row(Feature.UNINSTALL.title, Feature.UNINSTALL in settings.enabled) {
                             if (AppPermission.DEVICE_ADMIN in granted) vm.enable(Feature.UNINSTALL)
                             else PermissionsHelper.open(context, AppPermission.DEVICE_ADMIN)

@@ -5,6 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -96,6 +98,7 @@ fun TimeManagerScreen(vm: MainViewModel) {
 @Composable
 private fun LimitDialog(vm: MainViewModel, pkg: String, current: AppTimeLimit?, onClose: () -> Unit) {
     var minutes by remember(pkg) { mutableIntStateOf(current?.dailyLimitMinutes ?: 30) }
+    var delayHours by remember(pkg) { mutableStateOf<Int?>(null) }
     val requests by vm.requests.collectAsStateWithLifecycle()
     val now by rememberNow()
     val key = TimeDelayManager.LIMIT_PREFIX + pkg
@@ -114,22 +117,29 @@ private fun LimitDialog(vm: MainViewModel, pkg: String, current: AppTimeLimit?, 
         onDismissRequest = onClose,
         title = { Text("Daily limit") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 stepper("${minutes / 60} hours", 60)
                 stepper("${minutes % 60} minutes", 5)
                 if (current != null) Text(when {
                     unlocked -> "The wait is over. You can change this limit."
-                    request != null -> "Locked: ${clock(request.unlocksAt - now)} remaining"
-                    else -> "Lowering is instant. Raising takes 24 hours."
+                    request != null -> "Locked: ${clock(request.remainingMs)} remaining"
+                    else -> "Lowering is instant. Raising has to wait."
                 })
                 if (request != null) TextButton(onClick = { vm.cancel(key) }) { Text("Cancel Request") }
+                WaitTimeSection(vm, key, current != null, delayHours) { delayHours = it }
             }
         },
         confirmButton = {
+            // While a raise is still waiting, Save can store the wait time but not the new minutes.
+            val waiting = looser && request != null && !unlocked
             TextButton(
-                enabled = !looser || request == null || unlocked,
-                onClick = { vm.changeLimit(pkg, minutes); if (!looser || unlocked) onClose() }
-            ) { Text(if (looser && !unlocked) "Start 24-hour wait" else "Save") }
+                enabled = !waiting || delayHours != null,
+                onClick = {
+                    val changed = current == null || minutes != current.dailyLimitMinutes
+                    vm.saveLimit(pkg, minutes.takeIf { changed && !waiting }, delayHours)
+                    if (!looser || unlocked || waiting) onClose() else delayHours = null
+                }
+            ) { Text(if (looser && request == null) "Start wait" else "Save") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Close") } }
     )

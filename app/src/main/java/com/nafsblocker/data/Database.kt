@@ -20,7 +20,9 @@ data class BlockedItem(
 data class TimeDelayRequest(
     @PrimaryKey val featureKey: String,
     val requestedAt: Long = System.currentTimeMillis(),
-    val unlocksAt: Long = requestedAt + TimeDelayManager.DELAY_DURATION_MS
+    val unlocksAt: Long,
+    /** Real running time still to wait. This, not the wall clock, decides unlocking. */
+    val remainingMs: Long = unlocksAt - requestedAt
 )
 
 @Dao
@@ -76,11 +78,19 @@ interface TimeDelayDao {
     @Query("SELECT * FROM time_delay_requests WHERE featureKey = :key")
     suspend fun find(key: String): TimeDelayRequest?
 
+    @Query("UPDATE time_delay_requests SET remainingMs = MAX(0, remainingMs - :ms)")
+    suspend fun advance(ms: Long)
+
+    // SQLite reads the old unlocksAt on both lines.
+    @Query("UPDATE time_delay_requests SET remainingMs = remainingMs + (requestedAt + :duration - unlocksAt), " +
+        "unlocksAt = requestedAt + :duration WHERE featureKey = :key AND requestedAt + :duration > unlocksAt")
+    suspend fun lengthen(key: String, duration: Long)
+
     @Query("DELETE FROM time_delay_requests WHERE featureKey = :key")
     suspend fun delete(key: String)
 }
 
-@Database(entities = [BlockedItem::class, TimeDelayRequest::class, BlockLogEntity::class, AppTimeLimit::class, FocusModeSchedule::class], version = 4, exportSchema = false)
+@Database(entities = [BlockedItem::class, TimeDelayRequest::class, BlockLogEntity::class, AppTimeLimit::class, FocusModeSchedule::class], version = 5, exportSchema = false)
 @TypeConverters(StringListConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun blockedItems(): BlockedItemDao
@@ -110,10 +120,16 @@ abstract class AppDatabase : RoomDatabase() {
                     "`createdAt` INTEGER NOT NULL)"
             )
         }
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `time_delay_requests` ADD COLUMN `remainingMs` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `time_delay_requests` SET `remainingMs` = MAX(0, `unlocksAt` - ${System.currentTimeMillis()})")
+            }
+        }
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "nafs.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build().also { instance = it }
         }
     }

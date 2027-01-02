@@ -73,7 +73,11 @@ fun DashboardScreen(vm: MainViewModel) {
                         }
                     )
                 }
-                DeviceSurvivalCard()
+                DeviceSurvivalCard(
+                    uninstallProtectionOn = Feature.UNINSTALL in settings.enabled,
+                    controlCenterLocked = settings.controlCenterLocked,
+                    onLockControlCenter = { vm.lockControlCenter() }
+                )
             }
         }
         item {
@@ -83,7 +87,12 @@ fun DashboardScreen(vm: MainViewModel) {
                     val pending = requests.any { it.featureKey == f.key }
                     PillItem(
                         headlineContent = { Text(f.title) },
-                        supportingContent = if (pending) { { Text("Disable requested. Tap the switch for status.") } } else null,
+                        supportingContent = {
+                            Column {
+                                if (pending) Text("Disable requested. Tap the switch for status.")
+                                WaitTimePill(vm, f.key, f in settings.enabled)
+                            }
+                        },
                         trailingContent = {
                             Switch(checked = f in settings.enabled, onCheckedChange = { on ->
                                 if (!on) gate = f
@@ -103,7 +112,12 @@ fun DashboardScreen(vm: MainViewModel) {
                     val pending = requests.any { it.featureKey == f.key }
                     PillItem(
                         headlineContent = { Text(f.title) },
-                        supportingContent = if (pending) { { Text("Disable requested. Tap the switch for status.") } } else null,
+                        supportingContent = {
+                            Column {
+                                if (pending) Text("Disable requested. Tap the switch for status.")
+                                WaitTimePill(vm, f.key, f in settings.enabled)
+                            }
+                        },
                         trailingContent = {
                             Switch(checked = f in settings.enabled, onCheckedChange = { on ->
                                 if (on) vm.enable(f) else gate = f
@@ -114,7 +128,10 @@ fun DashboardScreen(vm: MainViewModel) {
             }
         }
         item {
-            DnsCard(Feature.DNS in settings.enabled, requests.any { it.featureKey == Feature.DNS.key }) { on ->
+            DnsCard(
+                Feature.DNS in settings.enabled, requests.any { it.featureKey == Feature.DNS.key },
+                waitTime = { WaitTimePill(vm, Feature.DNS.key, Feature.DNS in settings.enabled) }
+            ) { on ->
                 if (on) vm.enable(Feature.DNS) else gate = Feature.DNS
             }
         }

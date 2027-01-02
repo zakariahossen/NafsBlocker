@@ -17,10 +17,17 @@ import com.nafsblocker.data.*
 import com.nafsblocker.ui.theme.*
 
 private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-private fun time(m: Int) = "%02d:%02d".format(m / 60, m % 60)
+private fun time(m: Int, use24: Boolean): String {
+    if (use24) return "%02d:%02d".format(m / 60, m % 60)
+    val hour = (m / 60 % 12).let { if (it == 0) 12 else it }
+    return "%02d:%02d %s".format(hour, m % 60, if (m < 720) "AM" else "PM")
+}
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun FocusModeSection(vm: MainViewModel) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val use24 = settings.use24HourClock
     val schedules by vm.schedules.collectAsStateWithLifecycle()
     val now by rememberNow()
     var editing by remember { mutableStateOf<FocusModeSchedule?>(null) }
@@ -30,7 +37,17 @@ fun FocusModeSection(vm: MainViewModel) {
         CardHeader(Icons.Default.Lock, "Focus Mode") {
             Text("${schedules.size}/$MAX_SCHEDULES schedules used", style = MaterialTheme.typography.labelMedium, color = Muted)
         }
-        schedules.find { it.isActive(now) }?.let {
+        ClockWarning("Clock change detected. Focus Mode stays protected.")
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(false to "12h (AM/PM)", true to "24h").forEachIndexed { i, (value, label) ->
+                SegmentedButton(
+                    selected = use24 == value,
+                    onClick = { vm.setUse24HourClock(value) },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2)
+                ) { Text(label) }
+            }
+        }
+        schedules.find { now > 0 && ClockIntegrityManager.isFocusActive(it) }?.let {
             Surface(color = Mint, shape = MaterialTheme.shapes.large) {
                 Text("● ${it.name} is active now", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Emerald)
             }
@@ -41,7 +58,7 @@ fun FocusModeSection(vm: MainViewModel) {
                 headlineContent = { Text(s.name) },
                 supportingContent = {
                     Column {
-                        Text("$days\n${time(s.startMinutes)} - ${time(s.endMinutes)} · ${s.whitelistedPackages.size} whitelisted")
+                        Text("$days\n${time(s.startMinutes, use24)} – ${time(s.endMinutes, use24)} · ${s.whitelistedPackages.size} whitelisted")
                         Row {
                             TextButton(onClick = { editing = s }) { Text("Edit") }
                             TextButton(onClick = { gate = FOCUS_DELETE_PREFIX + s.id }) { Text("Delete") }
@@ -69,6 +86,9 @@ private fun ScheduleDialog(vm: MainViewModel, original: FocusModeSchedule, onClo
     val context = LocalContext.current
     var draft by remember { mutableStateOf(original) }
     var picking by remember { mutableStateOf(false) }
+    var delayHours by remember { mutableStateOf<Int?>(null) }
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val use24 = settings.use24HourClock
     val requests by vm.requests.collectAsStateWithLifecycle()
     val now by rememberNow()
     val key = FOCUS_PREFIX + original.id
@@ -78,7 +98,7 @@ private fun ScheduleDialog(vm: MainViewModel, original: FocusModeSchedule, onClo
     val valid = draft.name.isNotBlank() && draft.daysOfWeekMask != 0 && draft.startMinutes != draft.endMinutes
 
     fun pickTime(current: Int, set: (Int) -> Unit) =
-        TimePickerDialog(context, { _, h, m -> set(h * 60 + m) }, current / 60, current % 60, true).show()
+        TimePickerDialog(context, { _, h, m -> set(h * 60 + m) }, current / 60, current % 60, use24).show()
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -96,25 +116,31 @@ private fun ScheduleDialog(vm: MainViewModel, original: FocusModeSchedule, onClo
                     }
                 }
                 OutlinedButton(onClick = { pickTime(draft.startMinutes) { draft = draft.copy(startMinutes = it) } }) {
-                    Text("Start ${time(draft.startMinutes)}")
+                    Text("Start ${time(draft.startMinutes, use24)}")
                 }
                 OutlinedButton(onClick = { pickTime(draft.endMinutes) { draft = draft.copy(endMinutes = it) } }) {
-                    Text("End ${time(draft.endMinutes)}")
+                    Text("End ${time(draft.endMinutes, use24)}")
                 }
                 OutlinedButton(onClick = { picking = true }) { Text("Whitelist apps (${draft.whitelistedPackages.size})") }
                 Text("Phone, clock and WhatsApp are always allowed. Add SMS, maps or banking apps if you need them.",
                     style = MaterialTheme.typography.bodySmall)
+                WaitTimeSection(
+                    vm, if (original.id == 0L) FOCUS_PREFIX + "new" else key,
+                    original.id != 0L && original.enabled, delayHours
+                ) { delayHours = it }
                 if (looser && !unlocked) Text(
-                    if (request == null) "This change blocks less, so it needs a 24-hour wait."
-                    else "Locked: ${clock(request.unlocksAt - now)} remaining"
+                    if (request == null) "This change blocks less, so it has to wait."
+                    else "Locked: ${clock(request.remainingMs)} remaining"
                 )
             }
         },
         confirmButton = {
-            TextButton(enabled = valid && (!looser || unlocked || request == null), onClick = {
-                vm.saveSchedule(draft)
+            // While a loosening edit is still waiting, Save can store the wait time only.
+            val waiting = looser && request != null && !unlocked
+            TextButton(enabled = valid && (!waiting || delayHours != null), onClick = {
+                if (waiting) vm.setDelayHours(key, delayHours!!) else vm.saveSchedule(draft, delayHours)
                 onClose()
-            }) { Text(if (looser && !unlocked) "Start 24-hour wait" else "Save") }
+            }) { Text(if (looser && request == null) "Start wait" else "Save") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Close") } }
     )

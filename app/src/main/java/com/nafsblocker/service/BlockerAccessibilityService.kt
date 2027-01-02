@@ -41,9 +41,12 @@ class BlockerAccessibilityService : AccessibilityService() {
     private val overLimit = HashMap<String, String>()
     // Catches a limit running out while the screen is quiet.
     private val tick = object : Runnable {
-        override fun run() { if (::rules.isInitialized) scan(); handler.postDelayed(this, 30_000) }
+        override fun run() { checkClock(); if (::rules.isInitialized) scan(); handler.postDelayed(this, 30_000) }
     }
     private val packageReceiver = PackageAddedReceiver()
+    private val timeReceiver = TimeChangeReceiver()
+
+    private fun checkClock() { scope.launch { ClockIntegrityManager.check(applicationContext) } }
 
     override fun onServiceConnected() {
         getSystemService(android.app.NotificationManager::class.java).cancel(ProtectionWatchdogWorker.ALERT_ID)
@@ -69,6 +72,12 @@ class BlockerAccessibilityService : AccessibilityService() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
+        ContextCompat.registerReceiver(
+            this, timeReceiver,
+            IntentFilter().apply { TimeChangeReceiver.ACTIONS.forEach(::addAction) },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        checkClock()
         handler.postDelayed(tick, 30_000)
 
         // Never block our app, system UI, launchers, the keyboard or the phone app.
@@ -97,21 +106,26 @@ class BlockerAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: return
         if (pkg in GUARDED && isLockedScreen(root)) {
-            return kick(Hit("Protection Locked by 24h TimeDelay", "System settings", "Protection Setting"))
+            return kick(Hit("Protection Locked by TimeDelay", "System settings", "Protection Setting"))
         }
         if (pkg in GUARDED && isDnsLocked(root)) {
-            return kick(Hit("DNS Protection Active", "Changing Private DNS is locked by 24h TimeDelay", "Protection Setting"))
+            return kick(Hit("DNS Protection Active", "Changing Private DNS is locked by TimeDelay", "Protection Setting"))
         }
         if (SystemClock.elapsedRealtime() - lastBlock < COOLDOWN_MS) return
+        if (pkg in GUARDED && isClockScreen(root)) {
+            windowClass = ""
+            return kick(Hit("Clock Changes Locked", "Preventing TimeDelay bypass", SOURCE_PROTECTION))
+        }
         if (pkg in ignored) return
         val r = rules.value
         val on = r.settings.enabled
         val adult = Feature.ADULT_FILTER in on
 
-        val now = System.currentTimeMillis()
-        if (pkg !in ESSENTIALS && isFocusModeActiveNow(r.schedules, now)) {
+        // Settings stays reachable while the clock is wrong, so it can be put right.
+        val fixingClock = ClockIntegrityManager.tampered && pkg in SETTINGS_APPS
+        if (pkg !in ESSENTIALS && !fixingClock) {
             // With overlapping schedules, an app must be whitelisted by all of them.
-            r.schedules.find { it.isActive(now) && pkg !in it.whitelistedPackages }?.let {
+            r.schedules.find { pkg !in it.whitelistedPackages && ClockIntegrityManager.isFocusActive(it) }?.let {
                 return kick(Hit("Focus Mode Active", "${it.name} (Essentials & Whitelist only)", "Focus Mode"))
             }
         }
@@ -177,6 +191,16 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Matches class names and framework picker ids, so the phone's language does not matter. */
+    private fun isClockScreen(root: AccessibilityNodeInfo): Boolean {
+        // With a wrong clock the person must be able to fix it.
+        if (!ClockIntegrityManager.locksActive || ClockIntegrityManager.tampered) return false
+        return CLOCK_SCREENS.any { windowClass.contains(it, ignoreCase = true) } ||
+            listOf("android:id/datePicker", "android:id/timePicker").any {
+                root.findAccessibilityNodeInfosByViewId(it).isNotEmpty()
+            }
+    }
+
     /**
      * Targets only the Private DNS editor. Matching any "dns" text would also lock
      * the Wi-Fi and network screens.
@@ -217,17 +241,23 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun guardPowerSaver(event: AccessibilityEvent): Boolean {
+        if (!XiaomiPowerGuard.isXiaomi()) return false
         val r = rules.value
-        if (Feature.UNINSTALL !in r.settings.enabled || TimeDelayManager.isUnlocked(r.uninstallRequest)) return false
-        if (!XiaomiPowerGuard.matches(this, event)) return false
-        if (SystemClock.elapsedRealtime() - lastBlock < COOLDOWN_MS) return true
+        if (!XiaomiPowerGuard.isArmed(r.settings.enabled, r.uninstallRequest)) return false
+        if (SystemClock.elapsedRealtime() - lastBlock < COOLDOWN_MS) return false
+        val target = XiaomiPowerGuard.detect(this, event) ?: return false
+
         lastBlock = SystemClock.elapsedRealtime()
         performGlobalAction(GLOBAL_ACTION_BACK)
-        if (event.packageName?.toString() != "com.android.systemui") performGlobalAction(GLOBAL_ACTION_HOME)
-        else if (android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-        handler.postDelayed({
-            block(Hit("Ultra Battery Saver Blocked", "Locked by 24h TimeDelay to prevent protection bypass", "Protection Setting"))
-        }, 300)
+        if (target == XiaomiPowerGuard.Target.BATTERY_SAVER) performGlobalAction(GLOBAL_ACTION_HOME)
+        if (event.packageName?.toString() == "com.android.systemui" &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+        ) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+
+        val hit = if (target == XiaomiPowerGuard.Target.BATTERY_SAVER)
+            Hit("Ultra Battery Saver Blocked", "Locked by TimeDelay", SOURCE_PROTECTION)
+        else Hit("Control Center Edit Blocked", "Editing is locked to keep Ultra Battery Saver removed", SOURCE_PROTECTION)
+        handler.postDelayed({ block(hit) }, 300)
         return true
     }
 
@@ -273,7 +303,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             startService(Intent(this, BlockOverlayService::class.java)
                 .putExtra(BlockOverlayService.EXTRA_BRIEF, brief)
                 .putExtra(BlockOverlayService.EXTRA_BLOCK_TYPE, hit.type)
-                .putExtra(BlockOverlayService.EXTRA_MATCHED_VALUE, if (hit.type == "DNS Protection Active" || hit.type.startsWith("Ultra")) hit.value else "${hit.value}\nSource: ${hit.source}"))
+                .putExtra(BlockOverlayService.EXTRA_MATCHED_VALUE, if (hit.type == "DNS Protection Active" || hit.type.startsWith("Ultra") || hit.type.startsWith("Control Center") || hit.type.startsWith("Clock")) hit.value else "${hit.value}\nSource: ${hit.source}"))
         }
     }
 
@@ -283,13 +313,17 @@ class BlockerAccessibilityService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
         runCatching { unregisterReceiver(packageReceiver) }
+        runCatching { unregisterReceiver(timeReceiver) }
         super.onDestroy()
     }
 
     private companion object {
         const val COOLDOWN_MS = 1200L
+        const val SOURCE_PROTECTION = "Protection Setting"
         const val MAX_NODES = 300
         const val MAX_DEPTH = 25
+        val CLOCK_SCREENS = listOf("DateTimeSettings", "DatePicker", "TimePicker", "SetTimeZone")
+        val SETTINGS_APPS = setOf("com.android.settings", "com.samsung.android.settings")
         val ESSENTIALS = setOf(
             "android", "com.android.intentresolver", "com.android.phone", "com.android.server.telecom",
             "com.android.emergency", "com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer",

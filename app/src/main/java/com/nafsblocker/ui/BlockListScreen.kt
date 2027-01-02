@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nafsblocker.data.BlockType
 import com.nafsblocker.data.TimeDelayManager
+import com.nafsblocker.data.TimeDelayRules
 
 @Composable
 fun BlockListScreen(vm: MainViewModel) {
@@ -40,6 +41,11 @@ fun BlockListScreen(vm: MainViewModel) {
             TabRow(selectedTabIndex = tab, containerColor = Color.White,
                 modifier = Modifier.padding(16.dp).clip(RoundedCornerShape(16.dp))) {
                 titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
+            }
+            val allItems by vm.allItems.collectAsStateWithLifecycle()
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Wait to delete a rule", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                WaitTimePill(vm, TimeDelayRules.BLOCK_LIST_KEY, allItems.isNotEmpty())
             }
             if (items.isEmpty()) Text("Nothing here yet. Tap + to add one.", Modifier.padding(24.dp))
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp)) {

@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.nafsblocker.data.*
 import com.nafsblocker.service.KeepAliveService
 import com.nafsblocker.service.ProtectionWatchdogWorker
+import com.nafsblocker.service.XiaomiPowerGuard
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -29,6 +31,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.completeOnboarding()
         KeepAliveService.start(getApplication())
     }
+    fun lockControlCenter() = viewModelScope.launch {
+        XiaomiPowerGuard.allowControlCenterEditUntilMs = 0L
+        repo.confirmControlCenterLock()
+    }
     fun clearSafeMode() = viewModelScope.launch { repo.setSafeModeBoot(false) }
 
     private val delays = TimeDelayManager(app)
@@ -47,13 +53,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val limits = db.timeLimits().getAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     fun changeLimit(pkg: String, minutes: Int?) = viewModelScope.launch { delays.changeLimit(pkg, minutes) }
+    fun setDelayHours(key: String, hours: Int) = viewModelScope.launch { delays.setDelayHours(key, hours) }
+    fun setUse24HourClock(on: Boolean) = viewModelScope.launch { repo.setUse24HourClock(on) }
+
+    /** The wait is stored first, so a new limit starts with it. Null arguments are left alone. */
+    fun saveLimit(pkg: String, minutes: Int?, delayHours: Int?) = viewModelScope.launch {
+        if (delayHours != null) delays.setDelayHours(TimeDelayManager.LIMIT_PREFIX + pkg, delayHours)
+        if (minutes != null) delays.changeLimit(pkg, minutes)
+    }
 
     val schedules = db.focusModes().getAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    fun saveSchedule(s: FocusModeSchedule) = viewModelScope.launch { delays.saveSchedule(s) }
+    fun saveSchedule(s: FocusModeSchedule, delayHours: Int? = null) = viewModelScope.launch {
+        if (s.id == 0L) return@launch delays.addSchedule(s, delayHours)
+        if (delayHours != null) delays.setDelayHours(FOCUS_PREFIX + s.id, delayHours)
+        delays.saveSchedule(s)
+    }
 
     // Declared last so every property above is initialised.
     init {
         ProtectionWatchdogWorker.schedule(app)
+        // Moves visible countdowns once a second.
+        viewModelScope.launch {
+            ClockIntegrityManager.check(app)
+            while (true) {
+                delay(1000)
+                if (requests.value.isNotEmpty() || ClockIntegrityManager.tampered) ClockIntegrityManager.check(app)
+            }
+        }
         viewModelScope.launch {
             combine(repo.settings, allItems, limits, schedules) { s, items, l, f ->
                 s.onboardingCompleted && (s.enabled.isNotEmpty() || items.isNotEmpty() || l.isNotEmpty() || f.isNotEmpty())

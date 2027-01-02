@@ -18,7 +18,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.nafsblocker.permissions.PrivateDns
 
 @Composable
-fun DnsCard(enabled: Boolean, pending: Boolean, onToggle: (Boolean) -> Unit) {
+fun DnsCard(enabled: Boolean, pending: Boolean, waitTime: @Composable () -> Unit, onToggle: (Boolean) -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var active by remember { mutableStateOf(PrivateDns.isActive(context)) }
@@ -46,6 +46,7 @@ fun DnsCard(enabled: Boolean, pending: Boolean, onToggle: (Boolean) -> Unit) {
                     Text("Protect DNS Settings")
                     Text(if (pending) "Disable requested. Tap the switch for status." else "Optional. Set the DNS first.",
                         style = MaterialTheme.typography.bodySmall)
+                    waitTime()
                 }
                 Switch(checked = enabled, onCheckedChange = onToggle)
             }

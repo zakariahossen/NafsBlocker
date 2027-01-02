@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import com.nafsblocker.R
+import com.nafsblocker.data.ClockIntegrityManager
 import com.nafsblocker.data.SettingsRepository
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -17,6 +18,7 @@ import java.util.concurrent.TimeUnit
 class ProtectionWatchdogWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         AccessibilityRestoreHelper.tryRestoreAccessibilityService(applicationContext)
+        ClockIntegrityManager.check(applicationContext)
         check(applicationContext)
         return Result.success()
     }

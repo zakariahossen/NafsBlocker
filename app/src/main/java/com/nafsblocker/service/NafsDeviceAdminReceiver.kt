@@ -17,7 +17,7 @@ internal fun BroadcastReceiver.async(block: suspend () -> Unit) {
 
 class NafsDeviceAdminReceiver : DeviceAdminReceiver() {
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence =
-        "Disabling Device Admin will allow Nafs Blocker to be uninstalled. Make sure your 24-hour TimeDelay has completed."
+        "Disabling Device Admin will allow Nafs Blocker to be uninstalled. Make sure your TimeDelay wait has completed."
 
     override fun onEnabled(context: Context, intent: Intent) = update(context, true)
     override fun onDisabled(context: Context, intent: Intent) = update(context, false)

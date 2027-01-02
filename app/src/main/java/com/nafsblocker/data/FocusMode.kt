@@ -3,6 +3,7 @@ package com.nafsblocker.data
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 import java.util.Calendar
+import java.util.TimeZone
 
 const val MAX_SCHEDULES = 3
 const val FOCUS_PREFIX = "focus_mode_"
@@ -30,14 +31,13 @@ interface FocusModeDao {
     @Query("SELECT * FROM focus_schedules ORDER BY createdAt") fun getAll(): Flow<List<FocusModeSchedule>>
     @Query("SELECT * FROM focus_schedules WHERE id = :id") suspend fun find(id: Long): FocusModeSchedule?
     @Query("SELECT COUNT(*) FROM focus_schedules") suspend fun count(): Int
-    @Insert suspend fun insert(schedule: FocusModeSchedule)
+    @Insert suspend fun insert(schedule: FocusModeSchedule): Long
     @Update suspend fun update(schedule: FocusModeSchedule)
     @Query("DELETE FROM focus_schedules WHERE id = :id") suspend fun delete(id: Long)
 
     @Transaction
-    suspend fun addIfRoom(schedule: FocusModeSchedule) {
-        if (count() < MAX_SCHEDULES) insert(schedule)
-    }
+    suspend fun addIfRoom(schedule: FocusModeSchedule): Long? =
+        if (count() < MAX_SCHEDULES) insert(schedule) else null
 }
 
 private fun FocusModeSchedule.covers(day: Int, minute: Int): Boolean {
@@ -46,12 +46,10 @@ private fun FocusModeSchedule.covers(day: Int, minute: Int): Boolean {
     else (on(day) && minute >= startMinutes) || (on((day + 6) % 7) && minute < endMinutes)
 }
 
-fun FocusModeSchedule.isActive(nowMs: Long): Boolean {
-    val c = Calendar.getInstance().apply { timeInMillis = nowMs }
+fun FocusModeSchedule.isActive(nowMs: Long, zone: TimeZone = TimeZone.getDefault()): Boolean {
+    val c = Calendar.getInstance(zone).apply { timeInMillis = nowMs }
     return enabled && covers((c.get(Calendar.DAY_OF_WEEK) + 5) % 7, c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE))
 }
-
-fun isFocusModeActiveNow(schedules: List<FocusModeSchedule>, nowMs: Long) = schedules.any { it.isActive(nowMs) }
 
 /** True if the edit would block less than before. */
 fun loosens(old: FocusModeSchedule, new: FocusModeSchedule): Boolean =

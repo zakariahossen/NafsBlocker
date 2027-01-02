@@ -4,6 +4,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nafsblocker.data.TimeDelayManager
+import com.nafsblocker.data.TimeDelayRules
 import kotlinx.coroutines.delay
 
 @Composable
@@ -13,25 +14,27 @@ fun rememberNow(): State<Long> = produceState(System.currentTimeMillis()) {
 
 fun clock(ms: Long): String {
     val s = (ms.coerceAtLeast(0) + 999) / 1000
-    return "%02d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60)
+    val time = "%02d:%02d:%02d".format(s % 86_400 / 3600, s % 3600 / 60, s % 60)
+    return if (s >= 86_400) "${s / 86_400}d $time" else time
 }
 
 @Composable
 fun GateDialog(vm: MainViewModel, key: String, title: String, onConfirm: () -> Unit = { vm.confirm(key) }, onClose: () -> Unit) {
     val requests by vm.requests.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val wait = TimeDelayRules.label(TimeDelayRules.hours(key, settings.delayHours))
     val now by rememberNow()
     val request = requests.find { it.featureKey == key }
     val unlocked = now >= 0 && TimeDelayManager.isUnlocked(request)
-    val minutes = (((request?.unlocksAt ?: now) - now).coerceAtLeast(0) + 59_999) / 60_000
 
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
         text = {
             Text(when {
-                request == null -> "This needs a 24-hour wait. Protection stays on until the wait ends and you confirm."
-                unlocked -> "The 24-hour wait is over. You can confirm now."
-                else -> "${minutes / 60}h ${minutes % 60}m remaining"
+                request == null -> "You will need to wait $wait. Protection stays on until the wait ends and you confirm."
+                unlocked -> "The wait is over. You can confirm now."
+                else -> "${clock(request.remainingMs)} remaining"
             })
         },
         confirmButton = {
@@ -41,7 +44,7 @@ fun GateDialog(vm: MainViewModel, key: String, title: String, onConfirm: () -> U
                     unlocked -> { onConfirm(); onClose() }
                     else -> onClose()
                 }
-            }) { Text(if (request == null) "Start 24-hour wait" else if (unlocked) "Confirm Disable / Delete" else "Close") }
+            }) { Text(if (request == null) "Start $wait wait" else if (unlocked) "Confirm Disable / Delete" else "Close") }
         },
         dismissButton = {
             TextButton(onClick = { if (request != null) vm.cancel(key); onClose() }) {

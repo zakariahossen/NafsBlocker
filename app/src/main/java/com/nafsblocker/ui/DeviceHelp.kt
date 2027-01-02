@@ -6,6 +6,8 @@ import com.nafsblocker.permissions.OwnerMode
 import com.nafsblocker.service.XiaomiPowerGuard
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,7 +40,7 @@ fun RestrictedSettingsCard(accessibilityGranted: Boolean) {
 }
 
 @Composable
-fun DeviceSurvivalCard() {
+fun DeviceSurvivalCard(uninstallProtectionOn: Boolean, controlCenterLocked: Boolean, onLockControlCenter: () -> Unit) {
     val context = LocalContext.current
     var open by rememberSaveable { mutableStateOf(false) }
     val steps = when (Build.MANUFACTURER.lowercase()) {
@@ -56,6 +58,7 @@ fun DeviceSurvivalCard() {
                     style = MaterialTheme.typography.bodySmall)
                 Button(onClick = { PermissionsHelper.openAppInfo(context) }) { Text("Open App Info") }
                 if (XiaomiPowerGuard.isXiaomi()) {
+                    HideBatterySaverSteps(uninstallProtectionOn, controlCenterLocked, onLockControlCenter)
                     val restore = AccessibilityRestoreHelper.hasWriteSecureSettings(context)
                     Text("Optional, once, from a computer. Auto-restore: " + if (restore) "Enabled" else "Not granted")
                     SelectionContainer { Text("adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS") }
@@ -65,4 +68,32 @@ fun DeviceSurvivalCard() {
             }
         }
     }
+}
+
+@Composable
+private fun HideBatterySaverSteps(uninstallProtectionOn: Boolean, locked: Boolean, onLock: () -> Unit) {
+    val context = LocalContext.current
+    Text("Hide Ultra Battery Saver", style = MaterialTheme.typography.titleSmall)
+    Text(
+        "1. Swipe down from the top-right to open Control Center.\n" +
+            "2. Tap the Edit (pencil) button.\n" +
+            "3. Drag Ultra Battery Saver from Active toggles down to Available toggles (hidden), then tap Done.\n" +
+            "4. Return to Nafs Blocker and tap \"Lock Control Center Editing\"."
+    )
+    if (!uninstallProtectionOn || !locked) OutlinedButton(onClick = {
+        XiaomiPowerGuard.allowControlCenterEditUntilMs = SystemClock.elapsedRealtime() + 2 * 60_000L
+        Toast.makeText(context, "Control Center editing allowed for 2 minutes.", Toast.LENGTH_SHORT).show()
+    }) { Text("Temporarily Allow Edit (2 min)") }
+    Button(onClick = {
+        onLock()
+        Toast.makeText(context, "Setup saved.", Toast.LENGTH_SHORT).show()
+    }) { Text("Lock Control Center Editing") }
+    Text(
+        when {
+            !uninstallProtectionOn -> "The lock works only while Uninstall protection is on. Turn it on after this."
+            locked -> "Control Center editing is locked."
+            else -> "Editing is blocked now, except during the 2 minutes you allow."
+        },
+        style = MaterialTheme.typography.bodySmall
+    )
 }
